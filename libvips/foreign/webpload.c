@@ -113,13 +113,13 @@ vips_foreign_load_webp_build(VipsObject *object)
 static VipsForeignFlags
 vips_foreign_load_webp_get_flags(VipsForeignLoad *load)
 {
-	return 0;
+	return VIPS_FOREIGN_SEQUENTIAL;
 }
 
 static VipsForeignFlags
 vips_foreign_load_webp_get_flags_filename(const char *filename)
 {
-	return 0;
+	return VIPS_FOREIGN_SEQUENTIAL;
 }
 
 static int
@@ -166,8 +166,7 @@ vips_foreign_load_webp_class_init(VipsForeignLoadWebpClass *class)
 	 */
 	foreign_class->priority = 200;
 
-	load_class->get_flags_filename =
-		vips_foreign_load_webp_get_flags_filename;
+	load_class->get_flags_filename = vips_foreign_load_webp_get_flags_filename;
 	load_class->get_flags = vips_foreign_load_webp_get_flags;
 	load_class->header = vips_foreign_load_webp_header;
 	load_class->load = vips_foreign_load_webp_load;
