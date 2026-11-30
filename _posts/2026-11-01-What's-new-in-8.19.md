@@ -21,7 +21,7 @@ generating and modifying CICP tags programmatically, including support for
 computing some image properties, such as target illumination.
 
 If you need more control, you can also take charge of the HDR pipeline
-yourself. The [new CICP chapter in the libvips docs](https://www.libvips.org/API/8.19/cicp.html)
+yourself. The [new CICP chapter in the libvips docs](/API/current/cicp.html)
 has the details.
 
 As an example, here's an HDR PNG image. It'll probably look very dark on your
@@ -101,7 +101,7 @@ There are two new options:
   probably want this off if you are doing your own colour processing.
 
 Additionally, `dcrawload` now attaches more camera preview images, and
-[`thumbnail`](/API/8.19/ctor.Image.thumbnail.html) will use the previews
+[`thumbnail`](/API/current/ctor.Image.thumbnail.html) will use the previews
 if it can. This can make generating thumbnails of RAW files hundreds of
 times faster.
 
