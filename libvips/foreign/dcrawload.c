@@ -581,7 +581,7 @@ vips_foreign_load_dcraw_class_init(VipsForeignLoadDcRawClass *class)
 		_("Number of bits to decode to"),
 		VIPS_ARGUMENT_OPTIONAL_INPUT,
 		G_STRUCT_OFFSET(VipsForeignLoadDcRaw, bitdepth),
-		8, 16, 8);
+		8, 16, 16);
 
 	VIPS_ARG_BOOL(class, "half_size", 13,
 		_("Half-size"),
@@ -601,7 +601,7 @@ vips_foreign_load_dcraw_class_init(VipsForeignLoadDcRawClass *class)
 static void
 vips_foreign_load_dcraw_init(VipsForeignLoadDcRaw *raw)
 {
-	raw->bitdepth = 8;
+	raw->bitdepth = 16;
 }
 
 typedef struct _VipsForeignLoadDcRawSource {
@@ -814,24 +814,34 @@ vips_foreign_load_dcraw_buffer_init(VipsForeignLoadDcRawBuffer *buffer)
  * ARW, CR2, CR3, CRW, DNG, NEF, NRW, ORF, PEF, RAF, RAW, RW2, SRW, X3F, and
  * many others.
  *
- * The loader applies demosaicing and basic processing to produce an RGB or
- * grayscale image suitable for further processing. It sets the interpretation
- * matching the output colour space, and copies XMP metadata if present.
+ * Images are demosaiced and loaded as 16-bit unsigned linear values with
+ * Rec.2020 primaries.
+ *
+ * Set @half_size to disable demosaicing and load at half size.
+ *
+ * Set @auto_brightness to get libraw to search for the brightest point in the
+ * image and scale to that. By default, this operation loads images with the
+ * full sensor range exposed.
+ *
+ * Use @bitdepth to set the bitdepth to load at. The default is 16, the full
+ * sensor values.
+ *
+ * The operation sets CICP metadata and attaches an ICC profile. Use
+ * [method@Image.CICP2scRGB] or [method@Image.icc_import] to get a
+ * colorimetric image.
  *
  * The loader will search for embedded, JPEG-encoded thumbnail and preview
  * images, attaching them as `jpeg-thumbnail-data` and `jpeg-preview-data`.
  * Set @half_size to decode at half-size. This can be much faster, though of
  * course the image is smaller.
  *
- * Set @bitdepth to control the number of bits to decode to. Either 8 or 16,
- * default 8.
- *
- * Set @auto_brightness to enable auto-brightness.
- *
  * ::: tip "Optional arguments"
  *     * @bitdepth: `gint`, number of bits to decode to
  *     * @half_size: `gboolean`, decode at half-size
  *     * @auto_brightness: `gboolean`, apply a histogram based auto-brightness
+ *
+ * ::: seealso
+ *     [method@Image.CICP2scRGB], [method@Image.icc_import].
  *
  * Returns: 0 on success, -1 on error.
  */
