@@ -6,10 +6,10 @@ Here's a summary of what's new in libvips 8.19. Check the
 [ChangeLog](https://github.com/libvips/libvips/blob/master/ChangeLog) if
 you need more details.
 
-The headline features are better HDR support, animated PNGs, and the [QOI
-image format](https://en.wikipedia.org/wiki/QOI_(image_format)).  Plus the
-usual improvements to file format handling, libvips operations, and the
-libvips core.
+The headline features are better HDR support, better RAW load, animated PNGs,
+and the [QOI image format](https://en.wikipedia.org/wiki/QOI_(image_format)).
+Plus the usual improvements to file format handling, libvips operations, and
+the libvips core.
 
 ## Better HDR support
 
@@ -20,9 +20,9 @@ formats like JPG with automatic conversion of tags.  libvips supports
 generating and modifying CICP tags programmatically, including support for
 computing some image properties, such as target illumination.
 
-You can also take charge of the HDR pipeline yourself if you need more
-control, the [new chapter in the documentation for
-CICP](https://www.libvips.org/API/8.19/cicp.html) has the details.
+If you need more control, you can also take charge of the HDR pipeline
+yourself. The [new CICP chapter in the libvips docs](https://www.libvips.org/API/8.19/cicp.html)
+has the details.
 
 As an example, here's an HDR PNG image. It'll probably look very dark on your
 screen, since almost no one supports this strange HDR image format:
@@ -53,36 +53,12 @@ $ vips copy cicp-car-small.png x.avif
 Again, the appearance will depend on your browser and display. On SDR
 screens, these two versions of the original probably won't match well,
 since the UltraHDR image has been tone mapped, whereas the AVIF will display
-the SDR component of the CICP data.
+the SDR component of the CICP data. 
+
+There should be a good match on an HDR display.
 
 These automatic conversions should work everywhere (they work with `thumbnail`,
 for example) and in all libvips bindings. 
-
-## Animated PNG
-
-Thanks to generous support from the EU, libvips now supports animated PNG
-with the upcoming libpng 2.0. For now, you'll need to [build against libpng
-1.8](https://github.com/pnggroup/libpng/tree/libpng18), the development
-version.
-
-Animated PNG images are a bit larger than GIFs, but they support full alpha
-transparency and full colour with no need for dithering. For example, this
-animated PNG has numbers moving over a textured background:
-
-![Animated PNG](/assets/images/numbers.png)
-
-Unlike a GIF, the edges of the characters should look nicely antialiased 
-whatever background you use. 
-
-You can convert them like any animated image, for example:
-
-```console
-$ vips copy numbers.png[n=-1] numbers.gif
-```
-
-To make:
-
-![Animated GIF](/assets/images/numbers.gif)
 
 ## Better RAW load
 
@@ -123,6 +99,37 @@ There are two new options:
 
 - `auto-brightness` turns on libraw's auto brightness feature. You'll
   probably want this off if you are doing your own colour processing.
+
+Additionally, `dcrawload` now attaches more camera preview images, and
+[`thumbnail`](/API/8.19/ctor.Image.thumbnail.html) will use the previews
+if it can. This can make generating thumbnails of RAW files hundreds of
+times faster.
+
+## Animated PNG
+
+Thanks to generous support from the EU, libvips now supports animated PNG
+with the upcoming libpng 2.0. For now, you'll need to [build against libpng
+1.8](https://github.com/pnggroup/libpng/tree/libpng18), the development
+version.
+
+Animated PNG images are a bit larger than GIFs, but they support full alpha
+transparency and full colour with no need for dithering. For example, this
+animated PNG has numbers moving over a textured background:
+
+![Animated PNG](/assets/images/numbers.png)
+
+Unlike a GIF, the edges of the characters should look nicely antialiased 
+whatever background you use. 
+
+You can convert them like any animated image, for example:
+
+```console
+$ vips copy numbers.png[n=-1] numbers.gif
+```
+
+To make:
+
+![Animated GIF](/assets/images/numbers.gif)
 
 ## Improvements to file format support
 
