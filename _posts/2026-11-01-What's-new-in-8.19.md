@@ -27,7 +27,7 @@ has the details.
 As an example, here's an HDR PNG image. It'll probably look very dark on your
 screen, since almost no one supports this strange HDR image format:
 
-![CICP PNG image](/API/8.19/cicp-car-small.png)
+![CICP PNG image](/API/current/cicp-car-small.png)
 
 You can convert this terrible file to something more reasonable like this:
 
@@ -40,15 +40,15 @@ CICP tags on this image and generate a UltraHDR file with a gainmap.
 
 This might now display as HDR, depending on your screen and browser:
 
-![UltraHDR JPEG image](/API/8.19/uhdr-car-small.jpg)
+![UltraHDR JPEG image](/API/current/uhdr-car-small.jpg)
 
-You can also convert to AVIF, of course. 
+You can also convert to AVIF, of course.
 
 ```console
 $ vips copy cicp-car-small.png x.avif
 ```
 
-![CICP AVIF image](/API/8.19/cicp-car-small.avif)
+![CICP AVIF image](/API/current/cicp-car-small.avif)
 
 Again, the appearance will depend on your browser and display. On SDR
 screens, these two versions of the original probably won't match well,
@@ -58,11 +58,11 @@ the SDR component of the CICP data.
 There should be a good match on an HDR display.
 
 These automatic conversions should work everywhere (they work with `thumbnail`,
-for example) and in all libvips bindings. 
+for example) and in all libvips bindings.
 
 ## Better RAW load
 
-The [`dcrawload`](/API/8.19/ctor.Image.dcrawload.html) operator has been
+The [`dcrawload`](/API/current/ctor.Image.dcrawload.html) operator has been
 improved. It should now make more stable images, be more accurate, and be
 quite a lot faster.
 
@@ -88,8 +88,8 @@ The linear default is especially good for scientific work -- it makes getting
 useful colour measurements from RAW files much simpler. On the other hand,
 images may look rather dark and flat and need more downstream processing.
 
-You can use [`CICP2scRGB`](/API/8.19/method.Image.CICP2scRGB.html) or
-[`icc_import`](/API/8.19/method.Image.icc_import.html) to transform to one of
+You can use [`CICP2scRGB`](/API/current/method.Image.CICP2scRGB.html) or
+[`icc_import`](/API/current/method.Image.icc_import.html) to transform to one of
 the colorimetric spaces.
 
 There are two new options:
@@ -137,16 +137,16 @@ The other file format operations have seen some improvements:
 
 - Thanks to work by Snafuh, libvips now has full support for the
   [QOI image format](https://en.wikipedia.org/wiki/QOI_(image_format)).
-  There are new [`qoiload`](/API/8.19/ctor.Image.qoiload.html) and
-  [`qoisave`](/API/8.19/method.Image.qoisave.html) operations.
+  There are new [`qoiload`](/API/current/ctor.Image.qoiload.html) and
+  [`qoisave`](/API/current/method.Image.qoisave.html) operations.
 
-- [`jxlsave`](/API/8.19/method.Image.jxlsave.html) has a new `interlace`
+- [`jxlsave`](/API/current/method.Image.jxlsave.html) has a new `interlace`
   option.
 
-- [`uhdrsave`](/API/8.19/method.Image.uhdrsave.html) has new options
+- [`uhdrsave`](/API/current/method.Image.uhdrsave.html) has new options
   to control peak brightness and maximum content boost.
 
-- [`heifsave`](/API/8.19/method.Image.heifsave.html) has a new option to set
+- [`heifsave`](/API/current/method.Image.heifsave.html) has a new option to set
   encoder options. This can give you more control over the compression
   settings.
 
@@ -154,22 +154,22 @@ The other file format operations have seen some improvements:
 
 There have been some useful improvements to some basic libvips operations.
 
-- [`thumbnail`](/API/8.19/ctor.Image.thumbnail.html) now has support for
+- [`thumbnail`](/API/current/ctor.Image.thumbnail.html) now has support for
   cropping by a specific point of interest, supports [`dcrawload`](
-  /API/8.19/ctor.Image.dcrawload.html) thumbnails, and supports CICP HDR
+  /API/current/ctor.Image.dcrawload.html) thumbnails, and supports CICP HDR
   images.
 
-- The [`vipsthumbnail`](/API/8.19/using-vipsthumbnail.html) utility supports
+- The [`vipsthumbnail`](/API/current/using-vipsthumbnail.html) utility supports
   the `@` modifier for sizing to a pixel count.
 
-- [`composite`](/API/8.19/type_func.Image.composite.html) now supports the
+- [`composite`](/API/current/type_func.Image.composite.html) now supports the
   non-separable blending modes.
 
-- [`project`](/API/8.19/method.Image.project.html) lets you set the combining
+- [`project`](/API/current/method.Image.project.html) lets you set the combining
   mode.
 
-- [`premultiply`](/API/8.19/method.Image.premultiply.html) and
-  [`unpremultiply`](/API/8.19/method.Image.unpremultiply.html) now
+- [`premultiply`](/API/current/method.Image.premultiply.html) and
+  [`unpremultiply`](/API/current/method.Image.unpremultiply.html) now
   include a fast 8-bit path.
 
 ## Improvements to the libvips core
@@ -187,10 +187,10 @@ The libvips core has also seen some improvements.
   you wish.
 
 - `VIPS_UNLIMITED`, `--vips-unlimited`, [`vips_unlimited_get()`](
-  /API/8.19/func.unlimited_get.html), [`vips_unlimited_set()`](
-  /API/8.19/func.unlimited_set.html) let you disable all DoS checks.
+  /API/current/func.unlimited_get.html), [`vips_unlimited_set()`](
+  /API/current/func.unlimited_set.html) let you disable all DoS checks.
 
-- A new [`VIPS_MEMCPY()`](/API/8.19/func.MEMCPY.html) macro gives a good
+- A new [`VIPS_MEMCPY()`](/API/current/func.MEMCPY.html) macro gives a good
   speedup for small memory copies.
 
 And the usual range of smaller improvements, see the ChangeLog for details.
