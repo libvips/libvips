@@ -97,7 +97,7 @@ The defaults have been improved:
   output should be more predictable. This also means you can see the full
   range of the sensor.
 
-- It also sets the output colourspace to linear rec2020, and will use dcraw's
+- It also sets the output colourspace to linear Rec.2020, and will use dcraw's
   table of camera models to pick the right matrix. You should see more
   consistent colour between cameras too. Images are tagged with the matching
   ICC profile and CICP tags.
@@ -105,9 +105,16 @@ The defaults have been improved:
 - We've made it attach the JPEG preview images as metadata, and `thumbnail`
   will use these if it can. You should see much quicker thumbnails.
 
+- Linear data needs 16 bits to represent the sensor range, so that's now the
+  default bitdepth.
+
 The linear default is especially good for scientific work -- it makes getting
 useful colour measurements from RAW files much simpler. On the other hand,
 images may look rather dark and flat and need more downstream processing.
+
+You can use [`CICP2scRGB`](/API/8.19/method.Image.CICP2scRGB.html) or
+[`icc_import`](/API/8.19/method.Image.icc_import.html) to transform to one of
+the colorimetric spaces.
 
 There are two new options:
 
@@ -161,6 +168,9 @@ There have been some useful improvements to some basic libvips operations.
 ## Improvements to the libvips core
 
 The libvips core has also seen some improvements.
+
+- There's a new built-in ICC profile, `linear-rec2020`. This is useful with
+  `dcrawload`, see above.
 
 - libvips is now C11.
 
