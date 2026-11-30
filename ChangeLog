@@ -79,6 +79,7 @@ date-tbd 8.19.0
 - UHDR2scRGB: apply RGB gainmaps in the base or gainmap gamut [mertalev]
 - uhdrsave: apply keep and the JPEG options to a gainmap image [mertalev]
 - jpegsave: pass options on to uhdrsave [mertalev]
+- dcrawload: default to 16-bit load
 
 27/11/26 8.18.8
 
