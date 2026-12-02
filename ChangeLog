@@ -1,6 +1,7 @@
 tbd 8.19.1
 
 - getpoint: find output bands from decoded image [dapickle]
+- svgload: fix colours of high bitdepth output with transparency [kstanikviacbs]
 
 30/11/26 8.19.0
 
