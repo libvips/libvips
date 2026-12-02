@@ -29,7 +29,7 @@ without degrading performance.
 The most important sanity check is for image dimensions to protect yourself
 from decompression bombs, like those described at
 <https://www.bamsoftware.com/hacks/deflate.html>. Other sanity checks
-are also useful, depending on the image format.
+can be useful, depending on the image format, see below.
 
 ## Performance
 
@@ -137,10 +137,9 @@ If you can, aim for long pipelines of processing operations.
 
 ### Cache commonly reused images
 
-If an image is reused repeatedly in one pipeline, it'll be recomputed
-each time. You can sometimes get a big speedup by keeping images like
-this in memory rather than recalculating their pixels, see (for example),
-`copy_memory()` in pyvips.
+If an image is reused repeatedly in one pipeline, it'll be recomputed each
+time. You can sometimes get a big speedup by keeping images like this in
+memory rather than recalculating their pixels, see [method@Image.copy_memory].
 
 This can raise memory use, of course.
 
@@ -166,4 +165,22 @@ unaffected.
 ### Disable the libvips operation cache if you don't need it
 
 The libvips operation cache is not useful for image proxies (i.e. processing
-many different images). Consider disabling this with `vips_cache_set_max(0);`.
+many different images). Consider disabling this with [func@cache_set_max].
+
+## Other tips
+
+### Don't reuse filenames
+
+libvips will cache operations based on their filename. If you overwrite a
+file, libvips can sometimes return previously computed results rather than
+re-reading the file.
+
+You can force libvips to reload a file with the `"revalidate"` option, see
+[ctor@Image.new_from_file].
+
+### Don't use the same filename for input and output
+
+libvips is a streaming library, so for many image formats it can start to
+write the output before it has finished reading the input. This means you
+cannot safely use the same filename as both the input and output of a pipeline.
+
