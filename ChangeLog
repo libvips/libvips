@@ -1,6 +1,7 @@
 tbd 8.19.1
 
 - getpoint: find output bands from decoded image [dapickle]
+- composite: fix separable blend modes with transparent layers [kstanikviacbs]
 
 30/11/26 8.19.0
 
