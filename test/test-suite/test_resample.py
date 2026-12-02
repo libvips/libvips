@@ -259,6 +259,22 @@ class TestResample:
             assert thumb.width < thumb.height
             assert thumb.height == 100
 
+    @skip_if_no("jpegsave")
+    def test_thumbnail_specific(self):
+        for width, height, x, y in [(10001, 1001, 9000, 500),
+                                    (1001, 10001, 500, 9000)]:
+            buf = pyvips.Image.black(width, height) \
+                .draw_circle(255, x, y, 15, fill=True) \
+                .write_to_buffer(".jpg")
+            thumb = pyvips.Image.thumbnail_buffer(buf, 200, height=200,
+                                                  crop="specific",
+                                                  interesting_x=x,
+                                                  interesting_y=y)
+            left, top, w, h = thumb.find_trim(background=[0])
+
+            assert abs(left + w / 2 - thumb.width / 2) < 1
+            assert abs(top + h / 2 - thumb.height / 2) < 1
+
     def test_thumbnail_icc(self):
         im = pyvips.Image.thumbnail(JPEG_FILE_XYB, 442, output_profile="srgb")
 
