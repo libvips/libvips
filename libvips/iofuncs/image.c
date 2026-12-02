@@ -1927,7 +1927,20 @@ vips_filename_get_options(const char *vips_filename)
  * "m" or "g" to indicate kilobytes, megabytes or gigabytes.
  * The default threshold is 100 MB.
  *
- * For example:
+ * Use @fail_on to control loader behaviour on warnings and errors, see
+ * [enum@FailOn]. By default, loaders are permissive, meaning they will try to
+ * load as many pixels from damaged files as they can.
+ *
+ * Set @revalidate to to ignore any cached results and execute the loader.
+ * This can be useful if you think the file might have changed
+ * since it was last read.
+ *
+ * Use [func@Foreign.find_load] or [func@Foreign.is_a] to see what format a
+ * file is in and therefore what options are available. If you need more
+ * control over the loading process, you can call loaders directly, see
+ * [ctor@Image.jpegload], for example.
+ *
+ * ### Examples
  *
  * ```c
  * VipsImage *image = vips_image_new_from_file("fred.tif",
@@ -1943,14 +1956,11 @@ vips_filename_get_options(const char *vips_filename)
  *
  * Will open `fred.jpg`, downsampling by a factor of two.
  *
- * Use [func@Foreign.find_load] or [func@Foreign.is_a] to see what format a
- * file is in and therefore what options are available. If you need more
- * control over the loading process, you can call loaders directly, see
- * [ctor@Image.jpegload], for example.
- *
  * ::: tip "Optional arguments"
- *     * @access: [enum@Access], hint expected access pattern
  *     * @memory: `gboolean`, force load via memory
+ *     * @access: [enum@Access], hint expected access pattern
+ *     * @fail-on: [enum@FailOn], set the sensitivity of loaders to errors
+ *     * @revalidate: `gboolean`, ignore any cached results
  *
  * ::: seealso
  *     [func@Foreign.find_load], [func@Foreign.is_a],
