@@ -2,6 +2,7 @@ tbd 8.19.1
 
 - getpoint: find output bands from decoded image [dapickle]
 - composite: fix black greys in non-separable blend modes [kstanikviacbs]
+- composite: fix separable blend modes with transparent layers [kstanikviacbs]
 - fix incorrect output on 256-bit SVE with Highway < 1.1.0 [danielsilva-dotcms]
 
 30/11/26 8.19.0

@@ -440,6 +440,88 @@ class TestConversion:
         assert_almost_equal_objects(comp(0, 0), [51.8, 52.8, 53.8, 255],
                                     threshold=0.1)
 
+    def _blend_separable(self, mode, cs, cb):
+        if mode == "multiply":
+            return cs * cb
+        if mode == "screen":
+            return cs + cb - cs * cb
+        if mode == "overlay":
+            return self._blend_separable("hard-light", cb, cs)
+        if mode == "darken":
+            return min(cs, cb)
+        if mode == "lighten":
+            return max(cs, cb)
+        if mode == "colour-dodge":
+            if cb <= 0:
+                return 0
+            return min(1, cb / (1 - cs)) if cs < 1 else 1
+        if mode == "colour-burn":
+            if cb >= 1:
+                return 1
+            return 1 - min(1, (1 - cb) / cs) if cs > 0 else 0
+        if mode == "hard-light":
+            return 2 * cs * cb if cs <= 0.5 else 1 - 2 * (1 - cs) * (1 - cb)
+        if mode == "soft-light":
+            if cs <= 0.5:
+                return cb - (1 - 2 * cs) * cb * (1 - cb)
+            d = ((16 * cb - 12) * cb + 4) * cb if cb <= 0.25 else cb ** 0.5
+            return cb + (2 * cs - 1) * (d - cb)
+        if mode == "difference":
+            return abs(cb - cs)
+        if mode == "exclusion":
+            return cs + cb - 2 * cs * cb
+        raise ValueError("unknown mode")
+
+    def _expected_separable(self, base, over, mode):
+        cb = [c / 255.0 for c in base[:3]]
+        cs = [c / 255.0 for c in over[:3]]
+        aB = base[3] / 255.0
+        aA = over[3] / 255.0
+        aR = aA + aB * (1 - aA)
+        out = [(1 - aB) * aA * cs[i] + (1 - aA) * aB * cb[i] +
+               aA * aB * self._blend_separable(mode, cs[i], cb[i])
+               for i in range(3)]
+
+        return [255 * v / aR for v in out] + [255 * aR]
+
+    def _composite_pixel(self, base, over, mode, fmt):
+        def pixel(c):
+            return (pyvips.Image.black(1, 1, bands=3) + c[:3]) \
+                .bandjoin(c[3]).copy(interpretation="srgb").cast(fmt)
+
+        return pixel(base).composite(pixel(over), mode)(0, 0)
+
+    def test_composite_separable(self):
+        modes = ["multiply", "screen", "overlay", "darken", "lighten",
+                 "colour-dodge", "colour-burn", "hard-light", "soft-light",
+                 "difference", "exclusion"]
+        pairs = [
+            ([64, 128, 192, 255], [200, 30, 80, 128]),
+            ([64, 128, 192, 200], [200, 30, 80, 160]),
+            ([255, 0, 0, 255], [255, 0, 0, 128]),
+        ]
+
+        # float takes the vector path, double the scalar one
+        for fmt in ["float", "double"]:
+            for base, over in pairs:
+                for mode in modes:
+                    assert_almost_equal_objects(
+                        self._composite_pixel(base, over, mode, fmt),
+                        self._expected_separable(base, over, mode),
+                        threshold=0.1)
+
+    def test_composite_dodge_burn_limits(self):
+        black = [0, 0, 0, 255]
+        white = [255, 255, 255, 255]
+
+        for fmt in ["float", "double"]:
+            assert_almost_equal_objects(
+                self._composite_pixel(black, white, "colour-dodge", fmt),
+                black, threshold=0.1)
+            assert_almost_equal_objects(
+                self._composite_pixel(white, black, "colour-burn", fmt),
+                white, threshold=0.1)
+
     def _lum(self, c):
         return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
 
