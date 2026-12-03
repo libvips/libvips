@@ -502,14 +502,20 @@ vips_composite_clip_color(T *c)
 	T n = vips_composite_min3(c[0], c[1], c[2]);
 	T x = vips_composite_max3(c[0], c[1], c[2]);
 
+	/* l == n == x for greys.
+	 */
 	if (n < 0) {
+		T t = l - n;
+
 		for (int i = 0; i < 3; i++)
-			c[i] = l + (c[i] - l) * l / (l - n);
+			c[i] = t > 0 ? l + (c[i] - l) * l / t : 0;
 	}
 
 	if (x > 1) {
+		T t = x - l;
+
 		for (int i = 0; i < 3; i++)
-			c[i] = l + (c[i] - l) * (1 - l) / (x - l);
+			c[i] = t > 0 ? l + (c[i] - l) * (1 - l) / t : 1;
 	}
 }
 
