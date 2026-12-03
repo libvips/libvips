@@ -556,17 +556,10 @@ vips_composite_set_sat(T *c, T s)
 
 template <typename T>
 static inline void
-vips_composite_unpremultiply(T *out, const T *in, T a)
+vips_composite_unpremultiply(T *out, const T *in, T a, int bands)
 {
-	if (a > 0) {
-		for (int i = 0; i < 3; i++)
-			out[i] = in[i] / a;
-	}
-	else {
-		out[0] = 0;
-		out[1] = 0;
-		out[2] = 0;
-	}
+	for (int i = 0; i < bands; i++)
+		out[i] = a > 0 ? in[i] / a : 0;
 }
 
 /* A is the new pixel coming in, of any non-complex type T.
@@ -592,6 +585,8 @@ vips_composite_base_blend(VipsCompositeBase *composite,
 	double t2;
 	double t3;
 	double f[MAX_BANDS + 1] = { 0 };
+	double As[MAX_BANDS + 1];
+	double Bb[MAX_BANDS + 1];
 
 	/* Load and scale the pixel to 0 - 1.
 	 */
@@ -711,96 +706,96 @@ vips_composite_base_blend(VipsCompositeBase *composite,
 		/* The PDF modes are a bit different.
 		 */
 		aR = aA + aB * (1 - aA);
+		vips_composite_unpremultiply(As, A, aA, bands);
+		vips_composite_unpremultiply(Bb, B, aB, bands);
 
 		switch (mode) {
 		case VIPS_BLEND_MODE_MULTIPLY:
 			for (int b = 0; b < bands; b++)
-				f[b] = A[b] * B[b];
+				f[b] = As[b] * Bb[b];
 			break;
 
 		case VIPS_BLEND_MODE_SCREEN:
 			for (int b = 0; b < bands; b++)
-				f[b] = A[b] + B[b] - A[b] * B[b];
+				f[b] = As[b] + Bb[b] - As[b] * Bb[b];
 			break;
 
 		case VIPS_BLEND_MODE_OVERLAY:
 			for (int b = 0; b < bands; b++)
-				if (B[b] <= 0.5)
-					f[b] = 2 * A[b] * B[b];
+				if (Bb[b] <= 0.5)
+					f[b] = 2 * As[b] * Bb[b];
 				else
-					f[b] = 1 - 2 * (1 - A[b]) * (1 - B[b]);
+					f[b] = 1 - 2 * (1 - As[b]) * (1 - Bb[b]);
 			break;
 
 		case VIPS_BLEND_MODE_DARKEN:
 			for (int b = 0; b < bands; b++)
-				f[b] = VIPS_MIN(A[b], B[b]);
+				f[b] = VIPS_MIN(As[b], Bb[b]);
 			break;
 
 		case VIPS_BLEND_MODE_LIGHTEN:
 			for (int b = 0; b < bands; b++)
-				f[b] = VIPS_MAX(A[b], B[b]);
+				f[b] = VIPS_MAX(As[b], Bb[b]);
 			break;
 
 		case VIPS_BLEND_MODE_COLOUR_DODGE:
 			for (int b = 0; b < bands; b++)
-				if (A[b] < 1)
-					f[b] = VIPS_MIN(1, B[b] / (1 - A[b]));
+				if (Bb[b] <= 0)
+					f[b] = 0;
+				else if (As[b] < 1)
+					f[b] = VIPS_MIN(1, Bb[b] / (1 - As[b]));
 				else
 					f[b] = 1;
 			break;
 
 		case VIPS_BLEND_MODE_COLOUR_BURN:
 			for (int b = 0; b < bands; b++)
-				if (A[b] > 0)
-					f[b] = 1 - VIPS_MIN(1, (1 - B[b]) / A[b]);
+				if (Bb[b] >= 1)
+					f[b] = 1;
+				else if (As[b] > 0)
+					f[b] = 1 - VIPS_MIN(1, (1 - Bb[b]) / As[b]);
 				else
 					f[b] = 0;
 			break;
 
 		case VIPS_BLEND_MODE_HARD_LIGHT:
 			for (int b = 0; b < bands; b++)
-				if (A[b] <= 0.5)
-					f[b] = 2 * A[b] * B[b];
+				if (As[b] <= 0.5)
+					f[b] = 2 * As[b] * Bb[b];
 				else
-					f[b] = 1 - 2 * (1 - A[b]) * (1 - B[b]);
+					f[b] = 1 - 2 * (1 - As[b]) * (1 - Bb[b]);
 			break;
 
 		case VIPS_BLEND_MODE_SOFT_LIGHT:
 			for (int b = 0; b < bands; b++) {
 				double g;
 
-				if (B[b] <= 0.25)
-					g = ((16 * B[b] - 12) * B[b] + 4) * B[b];
+				if (Bb[b] <= 0.25)
+					g = ((16 * Bb[b] - 12) * Bb[b] + 4) * Bb[b];
 				else
-					g = sqrt(B[b]);
+					g = sqrt(Bb[b]);
 
-				if (A[b] <= 0.5)
-					f[b] = B[b] - (1 - 2 * A[b]) * B[b] * (1 - B[b]);
+				if (As[b] <= 0.5)
+					f[b] = Bb[b] - (1 - 2 * As[b]) * Bb[b] * (1 - Bb[b]);
 				else
-					f[b] = B[b] + (2 * A[b] - 1) * (g - B[b]);
+					f[b] = Bb[b] + (2 * As[b] - 1) * (g - Bb[b]);
 			}
 			break;
 
 		case VIPS_BLEND_MODE_DIFFERENCE:
 			for (int b = 0; b < bands; b++)
-				f[b] = fabs(B[b] - A[b]);
+				f[b] = fabs(Bb[b] - As[b]);
 			break;
 
 		case VIPS_BLEND_MODE_EXCLUSION:
 			for (int b = 0; b < bands; b++)
-				f[b] = A[b] + B[b] - 2 * A[b] * B[b];
+				f[b] = As[b] + Bb[b] - 2 * As[b] * Bb[b];
 			break;
 
 		case VIPS_BLEND_MODE_HUE:
 		case VIPS_BLEND_MODE_SATURATION:
 		case VIPS_BLEND_MODE_COLOUR:
 		case VIPS_BLEND_MODE_LUMINOSITY: {
-			double As[3];
-			double Bb[3];
-
-			vips_composite_unpremultiply(As, A, aA);
-			vips_composite_unpremultiply(Bb, B, aB);
-
 			switch (mode) {
 			case VIPS_BLEND_MODE_HUE:
 				for (int b = 0; b < 3; b++)
@@ -875,6 +870,8 @@ vips_composite_base_blend3(VipsCompositeSequence *seq,
 	float t3;
 	v4f f;
 	v4f g;
+	v4f As;
+	v4f Bb;
 
 	/* Load and scale the pixel to 0 - 1.
 	 */
@@ -993,46 +990,60 @@ vips_composite_base_blend3(VipsCompositeSequence *seq,
 		/* The PDF modes are a bit different.
 		 */
 		aR = aA + aB * (1 - aA);
+		As = A;
+		if (aA > 0)
+			As /= aA;
+		else
+			for (int b = 0; b < 3; b++)
+				As[b] = 0;
+		Bb = B;
+		if (aB > 0)
+			Bb /= aB;
+		else
+			for (int b = 0; b < 3; b++)
+				Bb[b] = 0;
 
 		switch (mode) {
 		case VIPS_BLEND_MODE_MULTIPLY:
-			f = A * B;
+			f = As * Bb;
 			break;
 
 		case VIPS_BLEND_MODE_SCREEN:
-			f = A + B - A * B;
+			f = As + Bb - As * Bb;
 			break;
 
 		case VIPS_BLEND_MODE_OVERLAY:
-			f = B <= 0.5f
-				? 2 * A * B
-				: 1 - 2 * (1 - A) * (1 - B);
+			f = Bb <= 0.5f
+				? 2 * As * Bb
+				: 1 - 2 * (1 - As) * (1 - Bb);
 			break;
 
 		case VIPS_BLEND_MODE_DARKEN:
-			f = VIPS_MIN(A, B);
+			f = VIPS_MIN(As, Bb);
 			break;
 
 		case VIPS_BLEND_MODE_LIGHTEN:
-			f = VIPS_MAX(A, B);
+			f = VIPS_MAX(As, Bb);
 			break;
 
 		case VIPS_BLEND_MODE_COLOUR_DODGE:
-			f = A < 1
-				? VIPS_MIN(1, B / (1 - A))
+			f = As < 1
+				? VIPS_MIN(1, Bb / (1 - As))
 				: 1;
+			f = Bb <= 0 ? 0 : f;
 			break;
 
 		case VIPS_BLEND_MODE_COLOUR_BURN:
-			f = A > 0
-				? 1 - VIPS_MIN(1, (1 - B) / A)
+			f = As > 0
+				? 1 - VIPS_MIN(1, (1 - Bb) / As)
 				: 0;
+			f = Bb >= 1 ? 1 : f;
 			break;
 
 		case VIPS_BLEND_MODE_HARD_LIGHT:
-			f = A <= 0.5f
-				? 2 * A * B
-				: 1 - 2 * (1 - A) * (1 - B);
+			f = As <= 0.5f
+				? 2 * As * Bb
+				: 1 - 2 * (1 - As) * (1 - Bb);
 			break;
 
 		case VIPS_BLEND_MODE_SOFT_LIGHT:
@@ -1041,65 +1052,60 @@ vips_composite_base_blend3(VipsCompositeSequence *seq,
 			for (int b = 0; b < 3; b++) {
 				float g;
 
-				if (B[b] <= 0.25)
-					g = ((16 * B[b] - 12) * B[b] + 4) * B[b];
+				if (Bb[b] <= 0.25)
+					g = ((16 * Bb[b] - 12) * Bb[b] + 4) * Bb[b];
 				else
-					g = sqrt(B[b]);
+					g = sqrt(Bb[b]);
 
-				if (A[b] <= 0.5)
-					f[b] = B[b] - (1 - 2 * A[b]) * B[b] * (1 - B[b]);
+				if (As[b] <= 0.5)
+					f[b] = Bb[b] - (1 - 2 * As[b]) * Bb[b] * (1 - Bb[b]);
 				else
-					f[b] = B[b] + (2 * A[b] - 1) * (g - B[b]);
+					f[b] = Bb[b] + (2 * As[b] - 1) * (g - Bb[b]);
 			}
 			break;
 
 		case VIPS_BLEND_MODE_DIFFERENCE:
-			g = B - A;
+			g = Bb - As;
 			f = g > 0 ? g : -1 * g;
 			break;
 
 		case VIPS_BLEND_MODE_EXCLUSION:
-			f = A + B - 2 * A * B;
+			f = As + Bb - 2 * As * Bb;
 			break;
 
 		case VIPS_BLEND_MODE_HUE:
 		case VIPS_BLEND_MODE_SATURATION:
 		case VIPS_BLEND_MODE_COLOUR:
 		case VIPS_BLEND_MODE_LUMINOSITY: {
-			float As[3];
-			float Bb[3];
+			float As3[3] = { As[0], As[1], As[2] };
+			float Bb3[3] = { Bb[0], Bb[1], Bb[2] };
 			float ff[3];
-			float A3[3] = { A[0], A[1], A[2] };
-			float B3[3] = { B[0], B[1], B[2] };
-
-			vips_composite_unpremultiply(As, A3, aA);
-			vips_composite_unpremultiply(Bb, B3, aB);
 
 			switch (mode) {
 			case VIPS_BLEND_MODE_HUE:
 				for (int b = 0; b < 3; b++)
-					ff[b] = As[b];
-				vips_composite_set_sat(ff, vips_composite_sat(Bb));
-				vips_composite_set_lum(ff, vips_composite_lum(Bb));
+					ff[b] = As3[b];
+				vips_composite_set_sat(ff, vips_composite_sat(Bb3));
+				vips_composite_set_lum(ff, vips_composite_lum(Bb3));
 				break;
 
 			case VIPS_BLEND_MODE_SATURATION:
 				for (int b = 0; b < 3; b++)
-					ff[b] = Bb[b];
-				vips_composite_set_sat(ff, vips_composite_sat(As));
-				vips_composite_set_lum(ff, vips_composite_lum(Bb));
+					ff[b] = Bb3[b];
+				vips_composite_set_sat(ff, vips_composite_sat(As3));
+				vips_composite_set_lum(ff, vips_composite_lum(Bb3));
 				break;
 
 			case VIPS_BLEND_MODE_COLOUR:
 				for (int b = 0; b < 3; b++)
-					ff[b] = As[b];
-				vips_composite_set_lum(ff, vips_composite_lum(Bb));
+					ff[b] = As3[b];
+				vips_composite_set_lum(ff, vips_composite_lum(Bb3));
 				break;
 
 			case VIPS_BLEND_MODE_LUMINOSITY:
 				for (int b = 0; b < 3; b++)
-					ff[b] = Bb[b];
-				vips_composite_set_lum(ff, vips_composite_lum(As));
+					ff[b] = Bb3[b];
+				vips_composite_set_lum(ff, vips_composite_lum(As3));
 				break;
 
 			default:
