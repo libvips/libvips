@@ -534,12 +534,14 @@ class TestConversion:
         x = max(c)
 
         if n < 0:
+            t = l - n
             for i in range(3):
-                c[i] = l + (c[i] - l) * l / (l - n)
+                c[i] = l + (c[i] - l) * l / t if t > 0 else 0
 
         if x > 1:
+            t = x - l
             for i in range(3):
-                c[i] = l + (c[i] - l) * (1 - l) / (x - l)
+                c[i] = l + (c[i] - l) * (1 - l) / t if t > 0 else 1
 
     def _set_lum(self, c, l):
         d = l - self._lum(c)
@@ -627,6 +629,27 @@ class TestConversion:
             expected = self._expected_non_separable(
                 base_rgb, base_a, over_rgb, over_a, mode)
             assert_almost_equal_objects(comp(0, 0), expected, threshold=0.6)
+
+    def test_composite_non_separable_grey(self):
+        for ushort, interpretation, mx in [(False, "srgb", 255),
+                                           (True, "rgb16", 65535)]:
+            ramp = pyvips.Image.identity(ushort=ushort)
+            grey = ramp.bandjoin([ramp] * 2).bandjoin(mx) \
+                .copy(interpretation=interpretation)
+
+            for alpha in [0, mx // 2]:
+                black = pyvips.Image.black(ramp.width, 1, bands=3) \
+                    .cast(ramp.format) \
+                    .bandjoin(alpha) \
+                    .copy(interpretation=interpretation)
+
+                luminosity = grey.composite(black, "luminosity")
+                over = grey.composite(black, "over")
+                assert (luminosity - over).abs().max() < 2
+
+                colour = black.composite(grey, "colour")
+                expected = grey[0:3] * (1 - alpha / mx)
+                assert (colour[0:3] - expected).abs().max() < 2
 
     def test_unpremultiply(self):
         for fmt in unsigned_formats + [pyvips.BandFormat.SHORT,
