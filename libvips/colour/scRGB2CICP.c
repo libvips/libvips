@@ -37,6 +37,7 @@
 #include <glib/gi18n-lib.h>
 
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 
 #include <vips/vips.h>
@@ -169,80 +170,80 @@ vips_scRGB2CICP_get_matrix(VipsCICPColourPrimaries primaries)
  * V = alpha * Lc^0.45 - (alpha - 1), for Lc >= beta
  * V = 4.5 * Lc, for Lc < beta
  */
-static inline float
-vips_bt709_oetf(float L)
+static inline double
+vips_bt709_oetf(double L)
 {
-	const float alpha = 1.09929682680944f;
-	const float beta = 0.018053968510807f;
+	const double alpha = 1.09929682680944;
+	const double beta = 0.018053968510807;
 
-	if (L < 0.0f)
-		return 0.0f;
+	if (L < 0.0)
+		return 0.0;
 
 	if (L < beta)
-		return 4.5f * L;
+		return 4.5 * L;
 	else
-		return alpha * powf(L, 0.45f) - (alpha - 1.0f);
+		return alpha * pow(L, 0.45) - (alpha - 1.0);
 }
 
 /* sRGB OETF (H.273 Table 3, value 13 with MatrixCoefficients == 0).
  * V = alpha * Lc^(1/2.4) - (alpha - 1), for Lc >= beta
  * V = 12.92 * Lc, for Lc < beta
  */
-static inline float
-vips_sRGB_oetf(float L)
+static inline double
+vips_sRGB_oetf(double L)
 {
-	const float alpha = 1.05501071894759f;
-	const float beta = 0.003041282560128f;
+	const double alpha = 1.05501071894759;
+	const double beta = 0.003041282560128;
 
-	if (L < 0.0f)
-		return 0.0f;
+	if (L < 0.0)
+		return 0.0;
 
 	if (L < beta)
-		return 12.92f * L;
+		return 12.92 * L;
 	else
-		return alpha * powf(L, 1.0f / 2.4f) - (alpha - 1.0f);
+		return alpha * pow(L, 1.0 / 2.4) - (alpha - 1.0);
 }
 
 /* PQ inverse EOTF (H.273 Table 3, value 16).
  * V = ((c1 + c2 * Lo^n) / (1 + c3 * Lo^n))^m
  * Lo = L * HDR_REFERENCE_WHITE / 10000 (scRGB to [0, 1] display luminance)
  */
-static inline float
-vips_pq_oetf(float L)
+static inline double
+vips_pq_oetf(double L)
 {
-	const float m1 = 2610.0f / 16384.0f;
-	const float m2 = 2523.0f / 4096.0f * 128.0f;
-	const float c1 = 3424.0f / 4096.0f;
-	const float c2 = 2413.0f / 4096.0f * 32.0f;
-	const float c3 = 2392.0f / 4096.0f * 32.0f;
+	const double m1 = 2610.0 / 16384.0;
+	const double m2 = 2523.0 / 4096.0 * 128.0;
+	const double c1 = 3424.0 / 4096.0;
+	const double c2 = 2413.0 / 4096.0 * 32.0;
+	const double c3 = 2392.0 / 4096.0 * 32.0;
 
-	float Lo = fmaxf(L * (HDR_REFERENCE_WHITE / 10000.0f), 0.0f);
+	double Lo = fmax(L * (HDR_REFERENCE_WHITE / 10000.0), 0.0);
 
-	float Lo_m1 = powf(Lo, m1);
-	float numerator = c1 + c2 * Lo_m1;
-	float denominator = 1.0f + c3 * Lo_m1;
+	double Lo_m1 = pow(Lo, m1);
+	double numerator = c1 + c2 * Lo_m1;
+	double denominator = 1.0 + c3 * Lo_m1;
 
-	return powf(numerator / denominator, m2);
+	return pow(numerator / denominator, m2);
 }
 
 /* HLG OETF (H.273 Table 3, value 18).
  * V = a * Ln(12 * Lc - b) + c, for 1 >= Lc > 1/12
  * V = Sqrt(3) * Lc^0.5, for 1/12 >= Lc >= 0
  */
-static inline float
-vips_hlg_oetf(float L)
+static inline double
+vips_hlg_oetf(double L)
 {
-	const float a = 0.17883277f;
-	const float b = 0.28466892f;
-	const float c = 0.55991073f;
+	const double a = 0.17883277;
+	const double b = 0.28466892;
+	const double c = 0.55991073;
 
-	if (L <= 0.0f)
-		return 0.0f;
+	if (L <= 0.0)
+		return 0.0;
 
-	if (L <= 1.0f / 12.0f)
-		return sqrtf(3.0f * L);
+	if (L <= 1.0 / 12.0)
+		return sqrt(3.0 * L);
 	else
-		return a * logf(12.0f * L - b) + c;
+		return a * log(12.0 * L - b) + c;
 }
 
 /* HLG inverse OOTF: display-linear -> scene-linear.
@@ -281,8 +282,8 @@ vips_hlg_inverse_ootf(float *r, float *g, float *b,
 /* Dispatch to the appropriate forward OETF for the given transfer
  * characteristic. Input is linear-light, output is signal in [0, 1].
  */
-static inline float
-vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
+static inline double
+vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, double L)
 {
 	switch (transfer) {
 	case VIPS_CICP_TRANSFER_PQ:
@@ -298,24 +299,24 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 		return vips_bt709_oetf(L);
 
 	case VIPS_CICP_TRANSFER_SMPTE240: {
-		const float alpha = 1.11157219592173f;
-		const float beta = 0.022821585529445f;
+		const double alpha = 1.11157219592173;
+		const double beta = 0.022821585529445;
 
-		if (L < 0.0f)
-			return 0.0f;
+		if (L < 0.0)
+			return 0.0;
 		if (L < beta)
-			return 4.0f * L;
-		return alpha * powf(L, 0.45f) - (alpha - 1.0f);
+			return 4.0 * L;
+		return alpha * pow(L, 0.45) - (alpha - 1.0);
 	}
 
 	case VIPS_CICP_TRANSFER_SRGB:
 		return vips_sRGB_oetf(L);
 
 	case VIPS_CICP_TRANSFER_BT470M:
-		return powf(fmaxf(L, 0.0f), 1.0f / 2.2f);
+		return pow(fmax(L, 0.0), 1.0 / 2.2);
 
 	case VIPS_CICP_TRANSFER_BT470BG:
-		return powf(fmaxf(L, 0.0f), 1.0f / 2.8f);
+		return pow(fmax(L, 0.0), 1.0 / 2.8);
 
 	case VIPS_CICP_TRANSFER_LINEAR:
 		return L;
@@ -323,20 +324,18 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 	case VIPS_CICP_TRANSFER_LOG_100:
 		/* V = 1.0 + Log10(Lc) / 2 for Lc >= 0.01, else 0.
 		 */
-		return L >= 0.01f ? 1.0f + log10f(L) / 2.0f : 0.0f;
+		return 1.0 + log10(L) / 2.0;
 
 	case VIPS_CICP_TRANSFER_LOG_100_SQRT10:
 		/* V = 1.0 + Log10(Lc) / 2.5 for Lc >= Sqrt(10)/1000, else 0.
 		 */
-		return L >= 3.16227766e-3f
-			? 1.0f + log10f(L) / 2.5f
-			: 0.0f;
+		return 1.0 + log10(L) / 2.5;
 
 	case VIPS_CICP_TRANSFER_IEC61966:
 	case VIPS_CICP_TRANSFER_BT1361:
 		/* BT.709 curve extended to negative values via odd symmetry.
 		 */
-		if (L >= 0.0f)
+		if (L >= 0.0)
 			return vips_bt709_oetf(L);
 		else
 			return -vips_bt709_oetf(-L);
@@ -345,11 +344,114 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 		/* V = (48 * Lo / 52.37)^(1/2.6), with Lo = L since scRGB 1.0 is the
 		 * 48 cd/m² reference white.
 		 */
-		return powf(fmaxf(L, 0.0f) * (48.0f / 52.37f), 1.0f / 2.6f);
+		return pow(fmax(L, 0.0) * (48.0 / 52.37), 1.0 / 2.6);
 
 	default:
 		return L;
 	}
+}
+
+/* Transfers are steep near black and level off towards white, so the LUT has
+ * the same number of segments in every stop of light from 2^-48 to 2^8. A
+ * float's exponent and top mantissa bits pick the segment and the rest of the
+ * mantissa picks its position in the segment.
+ */
+#define LOWEST_STOP (-48)
+#define HIGHEST_STOP (8)
+#define SEGMENT_BITS (6)
+#define SEGMENTS_PER_STOP (1 << SEGMENT_BITS)
+#define POSITION_BITS (23 - SEGMENT_BITS)
+#define N_SEGMENTS ((HIGHEST_STOP - LOWEST_STOP) * SEGMENTS_PER_STOP)
+
+/* The bits of the float 2^e.
+ */
+#define POWER_OF_TWO_BITS(e) ((guint32) (127 + (e)) << 23)
+
+/* Across a segment, at t from 0 to 1, the transfer is
+ * start + t * (slope + t * bend).
+ */
+typedef struct _VipsscRGB2CICPSegment {
+	double start;
+	double slope;
+	double bend;
+} VipsscRGB2CICPSegment;
+
+static float
+vips_scRGB2CICP_segment_start(int i)
+{
+	const guint32 bits =
+		POWER_OF_TWO_BITS(LOWEST_STOP) + ((guint32) i << POSITION_BITS);
+	float L;
+
+	memcpy(&L, &bits, sizeof(L));
+
+	return L;
+}
+
+static void *
+vips_scRGB2CICP_build_lut(void *client)
+{
+	const VipsCICPTransferCharacteristics transfer = GPOINTER_TO_INT(client);
+
+	/* The extra segment only holds the transfer at the top of the LUT.
+	 */
+	VipsscRGB2CICPSegment *lut =
+		g_new0(VipsscRGB2CICPSegment, N_SEGMENTS + 1);
+
+	for (int i = 0; i <= N_SEGMENTS; i++)
+		lut[i].start = vips_scRGB2CICP_transfer(transfer,
+			vips_scRGB2CICP_segment_start(i));
+
+	/* The parabola through the transfer at the start, middle and end of
+	 * each segment: the line from start to end, plus 4t(1 - t) times how
+	 * far the middle bows off that line.
+	 */
+	for (int i = 0; i < N_SEGMENTS; i++) {
+		const double low = vips_scRGB2CICP_segment_start(i);
+		const double high = vips_scRGB2CICP_segment_start(i + 1);
+		const double middle =
+			vips_scRGB2CICP_transfer(transfer, (low + high) / 2.0);
+		const double rise = lut[i + 1].start - lut[i].start;
+		const double bow =
+			middle - (lut[i].start + lut[i + 1].start) / 2.0;
+
+		lut[i].slope = rise + 4.0 * bow;
+		lut[i].bend = -4.0 * bow;
+	}
+
+	return lut;
+}
+
+static const VipsscRGB2CICPSegment *
+vips_scRGB2CICP_get_lut(VipsCICPTransferCharacteristics transfer)
+{
+	static GOnce transfer_luts[256];
+	const int code = VIPS_CLIP(0, (int) transfer, 255);
+
+	VIPS_ONCE(&transfer_luts[code], vips_scRGB2CICP_build_lut, GINT_TO_POINTER(code));
+
+	return transfer_luts[code].retval;
+}
+
+static inline double
+vips_scRGB2CICP_lookup(const VipsscRGB2CICPSegment *lut, float L)
+{
+	guint32 bits;
+
+	memcpy(&bits, &L, sizeof(bits));
+
+	if (!(L > 0.0f) ||
+		bits < POWER_OF_TWO_BITS(LOWEST_STOP))
+		return lut[0].start;
+	if (bits >= POWER_OF_TWO_BITS(HIGHEST_STOP))
+		return lut[N_SEGMENTS].start;
+
+	const guint32 offset = bits - POWER_OF_TWO_BITS(LOWEST_STOP);
+	const VipsscRGB2CICPSegment *segment = &lut[offset >> POSITION_BITS];
+	const double t = (double) (offset & ((1 << POSITION_BITS) - 1)) /
+		(1 << POSITION_BITS);
+
+	return segment->start + t * (segment->slope + t * segment->bend);
 }
 
 #define SCRGB2CICP_LOOP(TYPE, MAX_VAL) \
@@ -360,8 +462,9 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 	const float *luminance = cicp->luminance_coeffs; \
 	const VipsCICPTransferCharacteristics transfer = \
 		cicp->transfer_characteristics; \
+	const VipsscRGB2CICPSegment *lut = vips_scRGB2CICP_get_lut(transfer); \
 	const gboolean is_hlg = (transfer == VIPS_CICP_TRANSFER_HLG); \
-	const float scale = (float) MAX_VAL; \
+	const double scale = MAX_VAL; \
 \
 	for (int i = 0; i < width; i++) { \
 		float r = p[0]; \
@@ -375,13 +478,9 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 		if (is_hlg) \
 			vips_hlg_inverse_ootf(&tr, &tg, &tb, luminance); \
 \
-		float vr = vips_scRGB2CICP_transfer(transfer, tr); \
-		float vg = vips_scRGB2CICP_transfer(transfer, tg); \
-		float vb = vips_scRGB2CICP_transfer(transfer, tb); \
-\
-		int ir = (int) (vr * scale + 0.5f); \
-		int ig = (int) (vg * scale + 0.5f); \
-		int ib = (int) (vb * scale + 0.5f); \
+		int ir = (int) (scale * vips_scRGB2CICP_lookup(lut, tr) + 0.5); \
+		int ig = (int) (scale * vips_scRGB2CICP_lookup(lut, tg) + 0.5); \
+		int ib = (int) (scale * vips_scRGB2CICP_lookup(lut, tb) + 0.5); \
 \
 		q[0] = (TYPE) VIPS_CLIP(0, ir, MAX_VAL); \
 		q[1] = (TYPE) VIPS_CLIP(0, ig, MAX_VAL); \
