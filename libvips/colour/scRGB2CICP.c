@@ -170,80 +170,80 @@ vips_scRGB2CICP_get_matrix(VipsCICPColourPrimaries primaries)
  * V = alpha * Lc^0.45 - (alpha - 1), for Lc >= beta
  * V = 4.5 * Lc, for Lc < beta
  */
-static inline float
-vips_bt709_oetf(float L)
+static inline double
+vips_bt709_oetf(double L)
 {
-	const float alpha = 1.09929682680944f;
-	const float beta = 0.018053968510807f;
+	const double alpha = 1.09929682680944;
+	const double beta = 0.018053968510807;
 
-	if (L < 0.0f)
-		return 0.0f;
+	if (L < 0.0)
+		return 0.0;
 
 	if (L < beta)
-		return 4.5f * L;
+		return 4.5 * L;
 	else
-		return alpha * powf(L, 0.45f) - (alpha - 1.0f);
+		return alpha * pow(L, 0.45) - (alpha - 1.0);
 }
 
 /* sRGB OETF (H.273 Table 3, value 13 with MatrixCoefficients == 0).
  * V = alpha * Lc^(1/2.4) - (alpha - 1), for Lc >= beta
  * V = 12.92 * Lc, for Lc < beta
  */
-static inline float
-vips_sRGB_oetf(float L)
+static inline double
+vips_sRGB_oetf(double L)
 {
-	const float alpha = 1.05501071894759f;
-	const float beta = 0.003041282560128f;
+	const double alpha = 1.05501071894759;
+	const double beta = 0.003041282560128;
 
-	if (L < 0.0f)
-		return 0.0f;
+	if (L < 0.0)
+		return 0.0;
 
 	if (L < beta)
-		return 12.92f * L;
+		return 12.92 * L;
 	else
-		return alpha * powf(L, 1.0f / 2.4f) - (alpha - 1.0f);
+		return alpha * pow(L, 1.0 / 2.4) - (alpha - 1.0);
 }
 
 /* PQ inverse EOTF (H.273 Table 3, value 16).
  * V = ((c1 + c2 * Lo^n) / (1 + c3 * Lo^n))^m
  * Lo = L * HDR_REFERENCE_WHITE / 10000 (scRGB to [0, 1] display luminance)
  */
-static inline float
-vips_pq_oetf(float L)
+static inline double
+vips_pq_oetf(double L)
 {
-	const float m1 = 2610.0f / 16384.0f;
-	const float m2 = 2523.0f / 4096.0f * 128.0f;
-	const float c1 = 3424.0f / 4096.0f;
-	const float c2 = 2413.0f / 4096.0f * 32.0f;
-	const float c3 = 2392.0f / 4096.0f * 32.0f;
+	const double m1 = 2610.0 / 16384.0;
+	const double m2 = 2523.0 / 4096.0 * 128.0;
+	const double c1 = 3424.0 / 4096.0;
+	const double c2 = 2413.0 / 4096.0 * 32.0;
+	const double c3 = 2392.0 / 4096.0 * 32.0;
 
-	float Lo = fmaxf(L * (HDR_REFERENCE_WHITE / 10000.0f), 0.0f);
+	double Lo = fmax(L * (HDR_REFERENCE_WHITE / 10000.0), 0.0);
 
-	float Lo_m1 = powf(Lo, m1);
-	float numerator = c1 + c2 * Lo_m1;
-	float denominator = 1.0f + c3 * Lo_m1;
+	double Lo_m1 = pow(Lo, m1);
+	double numerator = c1 + c2 * Lo_m1;
+	double denominator = 1.0 + c3 * Lo_m1;
 
-	return powf(numerator / denominator, m2);
+	return pow(numerator / denominator, m2);
 }
 
 /* HLG OETF (H.273 Table 3, value 18).
  * V = a * Ln(12 * Lc - b) + c, for 1 >= Lc > 1/12
  * V = Sqrt(3) * Lc^0.5, for 1/12 >= Lc >= 0
  */
-static inline float
-vips_hlg_oetf(float L)
+static inline double
+vips_hlg_oetf(double L)
 {
-	const float a = 0.17883277f;
-	const float b = 0.28466892f;
-	const float c = 0.55991073f;
+	const double a = 0.17883277;
+	const double b = 0.28466892;
+	const double c = 0.55991073;
 
-	if (L <= 0.0f)
-		return 0.0f;
+	if (L <= 0.0)
+		return 0.0;
 
-	if (L <= 1.0f / 12.0f)
-		return sqrtf(3.0f * L);
+	if (L <= 1.0 / 12.0)
+		return sqrt(3.0 * L);
 	else
-		return a * logf(12.0f * L - b) + c;
+		return a * log(12.0 * L - b) + c;
 }
 
 /* HLG inverse OOTF: display-linear -> scene-linear.
@@ -282,8 +282,8 @@ vips_hlg_inverse_ootf(float *r, float *g, float *b,
 /* Dispatch to the appropriate forward OETF for the given transfer
  * characteristic. Input is linear-light, output is signal in [0, 1].
  */
-static inline float
-vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
+static inline double
+vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, double L)
 {
 	switch (transfer) {
 	case VIPS_CICP_TRANSFER_PQ:
@@ -299,24 +299,24 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 		return vips_bt709_oetf(L);
 
 	case VIPS_CICP_TRANSFER_SMPTE240: {
-		const float alpha = 1.11157219592173f;
-		const float beta = 0.022821585529445f;
+		const double alpha = 1.11157219592173;
+		const double beta = 0.022821585529445;
 
-		if (L < 0.0f)
-			return 0.0f;
+		if (L < 0.0)
+			return 0.0;
 		if (L < beta)
-			return 4.0f * L;
-		return alpha * powf(L, 0.45f) - (alpha - 1.0f);
+			return 4.0 * L;
+		return alpha * pow(L, 0.45) - (alpha - 1.0);
 	}
 
 	case VIPS_CICP_TRANSFER_SRGB:
 		return vips_sRGB_oetf(L);
 
 	case VIPS_CICP_TRANSFER_BT470M:
-		return powf(fmaxf(L, 0.0f), 1.0f / 2.2f);
+		return pow(fmax(L, 0.0), 1.0 / 2.2);
 
 	case VIPS_CICP_TRANSFER_BT470BG:
-		return powf(fmaxf(L, 0.0f), 1.0f / 2.8f);
+		return pow(fmax(L, 0.0), 1.0 / 2.8);
 
 	case VIPS_CICP_TRANSFER_LINEAR:
 		return L;
@@ -324,18 +324,18 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 	case VIPS_CICP_TRANSFER_LOG_100:
 		/* V = 1.0 + Log10(Lc) / 2 for Lc >= 0.01, else 0.
 		 */
-		return 1.0f + log10f(L) / 2.0f;
+		return 1.0 + log10(L) / 2.0;
 
 	case VIPS_CICP_TRANSFER_LOG_100_SQRT10:
 		/* V = 1.0 + Log10(Lc) / 2.5 for Lc >= Sqrt(10)/1000, else 0.
 		 */
-		return 1.0f + log10f(L) / 2.5f;
+		return 1.0 + log10(L) / 2.5;
 
 	case VIPS_CICP_TRANSFER_IEC61966:
 	case VIPS_CICP_TRANSFER_BT1361:
 		/* BT.709 curve extended to negative values via odd symmetry.
 		 */
-		if (L >= 0.0f)
+		if (L >= 0.0)
 			return vips_bt709_oetf(L);
 		else
 			return -vips_bt709_oetf(-L);
@@ -344,7 +344,7 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 		/* V = (48 * Lo / 52.37)^(1/2.6), with Lo = L since scRGB 1.0 is the
 		 * 48 cd/m² reference white.
 		 */
-		return powf(fmaxf(L, 0.0f) * (48.0f / 52.37f), 1.0f / 2.6f);
+		return pow(fmax(L, 0.0) * (48.0 / 52.37), 1.0 / 2.6);
 
 	default:
 		return L;

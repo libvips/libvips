@@ -1,5 +1,7 @@
 # vim: set fileencoding=utf-8 :
 
+import array
+
 import pytest
 
 import pyvips
@@ -113,6 +115,11 @@ PRIMARIES_GREY_CASES = [
     (PRIMARIES_BT470BG, "BT.470BG"),
     (PRIMARIES_EBU3213, "EBU 3213"),
 ]
+
+
+def pq_oetf(L):
+    x = max(L * (203 / 10000), 0) ** (2610 / 16384)
+    return ((3424 / 4096 + 2413 / 128 * x) / (1 + 2392 / 128 * x)) ** (2523 / 32)
 
 
 class TestCICP:
@@ -292,6 +299,18 @@ class TestCICP:
         assert result.get("cicp-transfer-characteristics") == TRANSFER_PQ
         assert result.get("clli-max-content-light-level") == 1624
         assert result.get("clli-max-frame-average-light-level") == 182
+
+    def test_scRGB2CICP_rounding(self):
+        values = array.array("f", [10 ** (-8 + 11 * i / 12287)
+                                   for i in range(12288)])
+        im = pyvips.Image.new_from_memory(values.tobytes(), 4096, 1, 3, "float") \
+            .copy(interpretation="scrgb")
+        result = im.scRGB2CICP(transfer_characteristics=TRANSFER_PQ, depth=16)
+        codes = memoryview(result.write_to_memory()).cast("H").tolist()
+        expected = [min(int(65535 * pq_oetf(L) + 0.5), 65535) for L in values]
+        errors = [abs(code - want) for code, want in zip(codes, expected)]
+        assert max(errors) <= 1
+        assert sum(error > 0 for error in errors) <= len(errors) // 1000
 
     def test_scRGB2CICP_ushort_roundtrip(self):
         ushort_val = round(128 / 255.0 * 65535)
