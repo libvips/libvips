@@ -19,11 +19,21 @@ might be drawing a curved line from a set of straight line segments: if you
 need to draw 1,000 straight lines, a 1,000 operation-deep pipeline is going
 to be a slow way to do it. This is where the draw operations come in.
 
-To use these operations, use [method@Image.copy_draw] to make a private
-copy of the image you want to modify, then call a series of draw operations.
+The recommended use pattern for these operations is:
 
-Once you are done drawing, return to normal use of vips operations. Any time
-you want to start drawing again, you'll need to copy again.
+1. Use [method@Image.copy_draw] to make a private, writeable copy of the
+   image you want to modify. This can take a long time, or can use a lot of
+   memory. You can use progress signalling to give feedback about computation.
+
+2. Make a series of draw calls. These are supposed to run without allocating
+   memory or using too much CPU.
+
+3. When drawing is over, return to normal libvips operations. If you
+   are drawing on an image in the middle of a pipeline, use
+   [method@Image.invalidate_all] to make all downstream images drop any
+   cached pixels.
+
+4. If you want to start drawing again, you'll need to go back to step 1.
 
 ## Functions
 
