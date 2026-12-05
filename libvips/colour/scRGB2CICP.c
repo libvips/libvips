@@ -37,6 +37,7 @@
 #include <glib/gi18n-lib.h>
 
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 
 #include <vips/vips.h>
@@ -323,14 +324,12 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 	case VIPS_CICP_TRANSFER_LOG_100:
 		/* V = 1.0 + Log10(Lc) / 2 for Lc >= 0.01, else 0.
 		 */
-		return L >= 0.01f ? 1.0f + log10f(L) / 2.0f : 0.0f;
+		return 1.0f + log10f(L) / 2.0f;
 
 	case VIPS_CICP_TRANSFER_LOG_100_SQRT10:
 		/* V = 1.0 + Log10(Lc) / 2.5 for Lc >= Sqrt(10)/1000, else 0.
 		 */
-		return L >= 3.16227766e-3f
-			? 1.0f + log10f(L) / 2.5f
-			: 0.0f;
+		return 1.0f + log10f(L) / 2.5f;
 
 	case VIPS_CICP_TRANSFER_IEC61966:
 	case VIPS_CICP_TRANSFER_BT1361:
@@ -352,6 +351,109 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 	}
 }
 
+/* Transfers are steep near black and level off towards white, so the LUT has
+ * the same number of segments in every stop of light from 2^-48 to 2^8. A
+ * float's exponent and top mantissa bits pick the segment and the rest of the
+ * mantissa picks its position in the segment.
+ */
+#define LOWEST_STOP (-48)
+#define HIGHEST_STOP (8)
+#define SEGMENT_BITS (6)
+#define SEGMENTS_PER_STOP (1 << SEGMENT_BITS)
+#define POSITION_BITS (23 - SEGMENT_BITS)
+#define N_SEGMENTS ((HIGHEST_STOP - LOWEST_STOP) * SEGMENTS_PER_STOP)
+
+/* The bits of the float 2^e.
+ */
+#define POWER_OF_TWO_BITS(e) ((guint32) (127 + (e)) << 23)
+
+/* Across a segment, at t from 0 to 1, the transfer is
+ * start + t * (slope + t * bend).
+ */
+typedef struct _VipsscRGB2CICPSegment {
+	double start;
+	double slope;
+	double bend;
+} VipsscRGB2CICPSegment;
+
+static float
+vips_scRGB2CICP_segment_start(int i)
+{
+	const guint32 bits =
+		POWER_OF_TWO_BITS(LOWEST_STOP) + ((guint32) i << POSITION_BITS);
+	float L;
+
+	memcpy(&L, &bits, sizeof(L));
+
+	return L;
+}
+
+static void *
+vips_scRGB2CICP_build_lut(void *client)
+{
+	const VipsCICPTransferCharacteristics transfer = GPOINTER_TO_INT(client);
+
+	/* The extra segment only holds the transfer at the top of the LUT.
+	 */
+	VipsscRGB2CICPSegment *lut =
+		g_new0(VipsscRGB2CICPSegment, N_SEGMENTS + 1);
+
+	for (int i = 0; i <= N_SEGMENTS; i++)
+		lut[i].start = vips_scRGB2CICP_transfer(transfer,
+			vips_scRGB2CICP_segment_start(i));
+
+	/* The parabola through the transfer at the start, middle and end of
+	 * each segment: the line from start to end, plus 4t(1 - t) times how
+	 * far the middle bows off that line.
+	 */
+	for (int i = 0; i < N_SEGMENTS; i++) {
+		const double low = vips_scRGB2CICP_segment_start(i);
+		const double high = vips_scRGB2CICP_segment_start(i + 1);
+		const double middle =
+			vips_scRGB2CICP_transfer(transfer, (low + high) / 2.0);
+		const double rise = lut[i + 1].start - lut[i].start;
+		const double bow =
+			middle - (lut[i].start + lut[i + 1].start) / 2.0;
+
+		lut[i].slope = rise + 4.0 * bow;
+		lut[i].bend = -4.0 * bow;
+	}
+
+	return lut;
+}
+
+static const VipsscRGB2CICPSegment *
+vips_scRGB2CICP_get_lut(VipsCICPTransferCharacteristics transfer)
+{
+	static GOnce transfer_luts[256];
+	const int code = VIPS_CLIP(0, (int) transfer, 255);
+
+	VIPS_ONCE(&transfer_luts[code], vips_scRGB2CICP_build_lut, GINT_TO_POINTER(code));
+
+	return transfer_luts[code].retval;
+}
+
+static inline double
+vips_scRGB2CICP_lookup(const VipsscRGB2CICPSegment *lut, float L)
+{
+	guint32 bits;
+
+	memcpy(&bits, &L, sizeof(bits));
+
+	if (!(L > 0.0f) ||
+		bits < POWER_OF_TWO_BITS(LOWEST_STOP))
+		return lut[0].start;
+	if (bits >= POWER_OF_TWO_BITS(HIGHEST_STOP))
+		return lut[N_SEGMENTS].start;
+
+	const guint32 offset = bits - POWER_OF_TWO_BITS(LOWEST_STOP);
+	const VipsscRGB2CICPSegment *segment = &lut[offset >> POSITION_BITS];
+	const double t = (double) (offset & ((1 << POSITION_BITS) - 1)) /
+		(1 << POSITION_BITS);
+
+	return segment->start + t * (segment->slope + t * segment->bend);
+}
+
 #define SCRGB2CICP_LOOP(TYPE, MAX_VAL) \
 { \
 	float *restrict p = (float *) in[0]; \
@@ -360,8 +462,9 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 	const float *luminance = cicp->luminance_coeffs; \
 	const VipsCICPTransferCharacteristics transfer = \
 		cicp->transfer_characteristics; \
+	const VipsscRGB2CICPSegment *lut = vips_scRGB2CICP_get_lut(transfer); \
 	const gboolean is_hlg = (transfer == VIPS_CICP_TRANSFER_HLG); \
-	const float scale = (float) MAX_VAL; \
+	const double scale = MAX_VAL; \
 \
 	for (int i = 0; i < width; i++) { \
 		float r = p[0]; \
@@ -375,13 +478,9 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, float L)
 		if (is_hlg) \
 			vips_hlg_inverse_ootf(&tr, &tg, &tb, luminance); \
 \
-		float vr = vips_scRGB2CICP_transfer(transfer, tr); \
-		float vg = vips_scRGB2CICP_transfer(transfer, tg); \
-		float vb = vips_scRGB2CICP_transfer(transfer, tb); \
-\
-		int ir = (int) (vr * scale + 0.5f); \
-		int ig = (int) (vg * scale + 0.5f); \
-		int ib = (int) (vb * scale + 0.5f); \
+		int ir = (int) (scale * vips_scRGB2CICP_lookup(lut, tr) + 0.5); \
+		int ig = (int) (scale * vips_scRGB2CICP_lookup(lut, tg) + 0.5); \
+		int ib = (int) (scale * vips_scRGB2CICP_lookup(lut, tb) + 0.5); \
 \
 		q[0] = (TYPE) VIPS_CLIP(0, ir, MAX_VAL); \
 		q[1] = (TYPE) VIPS_CLIP(0, ig, MAX_VAL); \
