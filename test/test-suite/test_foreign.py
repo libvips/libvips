@@ -1807,6 +1807,27 @@ class TestForeign:
         with pytest.raises(pyvips.error.Error):
             im = pyvips.Image.new_from_file(TRUNCATED_SVGZ_FILE)
 
+    @skip_if_no("svgload")
+    def test_svgload_high_bitdepth_alpha(self):
+        fills = [("#3273a8", 0.1), ("#3273a8", 0.5), ("#3273a8", 0.8),
+                 ("#ffffff", 0.3), ("#ff0000", 0.5), ("#1d1d1d", 0.2)]
+        rects = "".join(f'<rect x="{i * 4}" width="4" height="4" '
+                        f'fill="{colour}" fill-opacity="{opacity}"/>'
+                        for i, (colour, opacity) in enumerate(fills))
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" '
+               f'width="{len(fills) * 4}" height="4">{rects}</svg>').encode()
+
+        im = pyvips.Image.svgload_buffer(svg, high_bitdepth=True)
+        if im.format != "float":
+            pytest.skip("cairo without RGBA128F")
+        assert im.interpretation == "scrgb"
+        srgb = im.colourspace("srgb")
+        for i, (colour, opacity) in enumerate(fills):
+            expected = [int(colour[j:j + 2], 16) for j in (1, 3, 5)]
+            pixel = srgb(i * 4 + 2, 2)
+            assert_almost_equal_objects(pixel[:3], expected, threshold=1)
+            assert abs(pixel[3] - opacity * 255) <= 1
+
     def test_csv(self):
         self.save_load("%s.csv", self.mono)
 
