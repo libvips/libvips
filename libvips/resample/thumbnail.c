@@ -1166,6 +1166,10 @@ vips_thumbnail_build(VipsObject *object)
 			thumbnail->input_width : thumbnail->input_height;
 		double overall_hshrink = (double) rotated_input_width / in->Xsize;
 		double overall_vshrink = (double) rotated_input_height / in->Ysize;
+		int interesting_x =
+			VIPS_ROUND_UINT(thumbnail->interesting_x / overall_hshrink);
+		int interesting_y =
+			VIPS_ROUND_UINT(thumbnail->interesting_y / overall_vshrink);
 
 		int bbox_x, bbox_y;
 
@@ -1180,17 +1184,14 @@ vips_thumbnail_build(VipsObject *object)
 		 * apply that same window to every page (and to the gainmap, if
 		 * any) so the bbox does not drift frame-to-frame.
 		 */
-		if (vips_crop(t[18], &t[19],
-				0, 0, in->Xsize, page_height, NULL))
+		if (vips_crop(t[18], &t[19], 0, 0, in->Xsize, page_height, NULL))
 			return -1;
 
 		if (vips_smartcrop(t[19], &t[20],
 				crop_width, crop_height,
 				"interesting", thumbnail->crop,
-				"interesting_x", VIPS_ROUND_UINT(
-					(double) thumbnail->interesting_x / overall_vshrink),
-				"interesting_y", VIPS_ROUND_UINT(
-					(double) thumbnail->interesting_y / overall_hshrink),
+				"interesting_x", interesting_x,
+				"interesting_y", interesting_y,
 				NULL))
 			return -1;
 

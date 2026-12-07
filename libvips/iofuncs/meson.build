@@ -48,6 +48,7 @@ vipsmarshal = gnome.genmarshal(
     'vipsmarshal',
     prefix: 'vips',
     sources: 'vipsmarshal.list',
+    extra_args: ['--skip-source'],
 )
 
 libvips_sources += iofuncs_sources
