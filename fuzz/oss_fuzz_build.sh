@@ -141,6 +141,7 @@ autoreconf -fi
   --disable-contrib \
   --disable-docs \
   --disable-lzma \
+  --disable-hardening \
   --disable-shared \
   --disable-dependency-tracking \
   --prefix=$WORK
