@@ -2113,6 +2113,20 @@ class TestForeign:
         y = pyvips.Image.new_from_file(filename + "_files/0/0_0.jpeg")
         assert y.get_typeof("icc-profile-data") != 0
 
+    @skip_if_no("dzsave")
+    def test_dzsave_iiif3(self):
+        filename = temp_filename(self.tempdir, '')
+        self.colour.dzsave(filename,
+                           layout="iiif3",
+                           suffix=".png")
+
+        import json
+        with open(f"{filename}/info.json", "r") as f:
+            data = json.load(f)
+
+        assert data["extraFormats"][0] == "png"
+        assert data["preferredFormats"][0] == "png"
+
     @skip_if_no("heifload")
     def test_heifload(self):
         def heif_valid(im):

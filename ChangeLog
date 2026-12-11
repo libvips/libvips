@@ -6,6 +6,7 @@ tbd 8.19.1
 - fix incorrect output on 256-bit SVE with Highway < 1.1.0 [danielsilva-dotcms]
 - thumbnail: h and v were swapped in interesting_x/_y scale [kstanikviacbs]
 - svgload: fix colours of high bitdepth output with transparency [kstanikviacbs]
+- dzsave: generate extraFormats for non-default iiif3 output [atomotic]
 
 30/11/26 8.19.0
 
