@@ -811,6 +811,24 @@ class TestForeign:
             pyvips.Image.new_from_file(APNG_ANIM_FILE, page=5, n=1)
 
     @skip_if_no_apng
+    def test_apng_load_page_n(self):
+        image = pyvips.Image.xyz(32, 32, csize=32)
+        buf = image.pngsave_buffer(page_height=32)
+
+        image = pyvips.Image.pngload_buffer(buf, page=3, n=2)
+        assert image.height == 64
+        assert image(10, 10) == [10, 10, 3, 255]
+        assert image(10, 10 + 32) == [10, 10, 4, 255]
+
+        image = pyvips.Image.pngload_buffer(buf, page=12, n=1)
+        assert image.height == 32
+        assert image(10, 10) == [10, 10, 12, 255]
+
+        image = pyvips.Image.pngload_buffer(buf, page=12, n=-1)
+        assert image.height == (32 - 12) * 32
+        assert image(10, 10) == [10, 10, 12, 255]
+
+    @skip_if_no_apng
     def test_apng_dispose_background(self):
         # 4x4 canvas, 3 frames:
         # frame 0: full red, dispose=BACKGROUND

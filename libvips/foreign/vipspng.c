@@ -238,7 +238,7 @@ typedef struct {
 	VipsRegion *decode;
 	VipsRegion *previous;
 
-	/* Number of next frame we composite to the canvas.
+	/* Number of next frame within APNG file we will read.
 	 */
 	int next_frame;
 
@@ -1302,11 +1302,12 @@ png2vips_apng_generate(VipsRegion *out_region,
 	}
 
 	while (read->y_pos < VIPS_RECT_BOTTOM(r)) {
+		// frame number within output image
 		int frame_no = read->y_pos / read->page_height;
 
 		/* Read to frame containing r.
 		 */
-		while (read->next_frame <= frame_no)
+		while (read->next_frame - read->page <= frame_no)
 			if (png2vips_apng_read_next_frame(read))
 				return -1;
 
