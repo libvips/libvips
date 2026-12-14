@@ -8,6 +8,7 @@ tbd 8.19.1
 - svgload: fix colours of high bitdepth output with transparency [kstanikviacbs]
 - dzsave: generate extraFormats for non-default iiif3 output [atomotic]
 - pngload: fix page handling [showfom]
+- CICP2scRGB: ignore UNSPECIFIED tags [evazion]
 
 30/11/26 8.19.0
 

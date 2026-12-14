@@ -341,6 +341,7 @@ vips_CICP2scRGB_get_matrix(VipsCICPColourPrimaries primaries)
 	case VIPS_CICP_COLOUR_PRIMARIES_EBU3213:
 		return EBU3213_to_BT709;
 
+	case VIPS_CICP_COLOUR_PRIMARIES_BT709:
 	default:
 		return BT709_to_BT709;
 	}
@@ -588,6 +589,8 @@ vips_CICP2scRGB_build(VipsObject *object)
 	if (code->in) {
 		/* Override CICP settings with image values, unless the settings have
 		 * come from operation parameters.
+		 *
+		 * Unspecified CICP tags stay at the default.
 		 */
 		int cicp_primaries;
 		int cicp_transfer;
@@ -596,12 +599,18 @@ vips_CICP2scRGB_build(VipsObject *object)
 		if (vips__image_is_cicp(code->in) &&
 			!vips__image_get_cicp(code->in,
 				&cicp_primaries, &cicp_transfer, &cicp_matrix, &cicp_range)) {
-			if (!vips_object_argument_isset(object, "colour_primaries"))
+			if (!vips_object_argument_isset(object, "colour_primaries") &&
+				cicp_primaries != VIPS_CICP_COLOUR_PRIMARIES_UNSPECIFIED)
 				cicp->colour_primaries = cicp_primaries;
-			if (!vips_object_argument_isset(object, "transfer_characteristics"))
+
+			if (!vips_object_argument_isset(object, "transfer_characteristics") &&
+				cicp_transfer != VIPS_CICP_TRANSFER_UNSPECIFIED)
 				cicp->transfer_characteristics = cicp_transfer;
-			if (!vips_object_argument_isset(object, "matrix_coefficients"))
+
+			if (!vips_object_argument_isset(object, "matrix_coefficients") &&
+				cicp_matrix != VIPS_CICP_MATRIX_UNSPECIFIED)
 				cicp->matrix_coefficients = cicp_matrix;
+
 			cicp->full_range_flag = cicp_range;
 		}
 
