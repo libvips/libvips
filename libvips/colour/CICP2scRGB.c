@@ -612,21 +612,19 @@ vips_CICP2scRGB_build(VipsObject *object)
 		if (!vips_object_argument_isset(object, "matrix_coefficients") &&
 			cicp_matrix != VIPS_CICP_MATRIX_UNSPECIFIED)
 			cicp->matrix_coefficients = cicp_matrix;
-
-		cicp->full_range_flag = cicp_range;
-
-		memcpy(cicp->conversion_matrix,
-			vips_CICP2scRGB_get_matrix(cicp->colour_primaries),
-			9 * sizeof(float));
-		memcpy(cicp->luminance_coeffs,
-			vips_cicp_get_luminance(cicp->colour_primaries),
-			3 * sizeof(float));
-
-		cicp->lut_size = code->input_format == VIPS_FORMAT_UCHAR ? 256 : 65536;
-		cicp->transfer_lut =
-			vips_CICP2scRGB_build_lut(cicp->transfer_characteristics,
-				cicp->lut_size);
 	}
+
+	cicp->full_range_flag = cicp_range;
+
+	memcpy(cicp->conversion_matrix,
+		vips_CICP2scRGB_get_matrix(cicp->colour_primaries), 9 * sizeof(float));
+	memcpy(cicp->luminance_coeffs,
+		vips_cicp_get_luminance(cicp->colour_primaries), 3 * sizeof(float));
+
+	cicp->lut_size = code->input_format == VIPS_FORMAT_UCHAR ? 256 : 65536;
+	cicp->transfer_lut =
+		vips_CICP2scRGB_build_lut(cicp->transfer_characteristics,
+			cicp->lut_size);
 
 	if (VIPS_OBJECT_CLASS(vips_CICP2scRGB_parent_class)->build(object))
 		return -1;
