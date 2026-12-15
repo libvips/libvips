@@ -612,9 +612,9 @@ vips_CICP2scRGB_build(VipsObject *object)
 		if (!vips_object_argument_isset(object, "matrix_coefficients") &&
 			cicp_matrix != VIPS_CICP_MATRIX_UNSPECIFIED)
 			cicp->matrix_coefficients = cicp_matrix;
-	}
 
-	cicp->full_range_flag = cicp_range;
+		cicp->full_range_flag = cicp_range;
+	}
 
 	memcpy(cicp->conversion_matrix,
 		vips_CICP2scRGB_get_matrix(cicp->colour_primaries), 9 * sizeof(float));
