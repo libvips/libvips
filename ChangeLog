@@ -9,6 +9,7 @@ tbd 8.19.1
 - dzsave: generate extraFormats for non-default iiif3 output [atomotic]
 - pngload: fix page handling [showfom]
 - draw_mask: call wio on mask [kipcole9]
+- jxlsave: support @profile argument [kipcole9]
 
 30/11/26 8.19.0
 
