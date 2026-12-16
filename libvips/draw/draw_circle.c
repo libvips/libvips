@@ -85,8 +85,7 @@ vips__draw_circle_direct(VipsImage *image, int cx, int cy, int r,
 	int x, y;
 	int64_t d;
 
-	if (vips_check_draw("vips__draw_circle_direct", image))
-		return -1;
+	g_assert(!vips_check_draw("vips__draw_circle_direct", image));
 
 	y = r;
 	d = 3 - 2 * r;

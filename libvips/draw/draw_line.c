@@ -93,8 +93,7 @@ vips__draw_line_direct(VipsImage *image, VipsPel *ink,
 	int dx, dy;
 	int x, y, err;
 
-	if (vips_check_draw("vips__draw_line_direct", image))
-		return -1;
+	g_assert(!vips_check_draw("vips__draw_line_direct", image));
 
 	dx = x2 - x1;
 	dy = y2 - y1;
