@@ -1,4 +1,18 @@
-date-tbd 8.19.0
+tbd 8.19.1
+
+- getpoint: find output bands from decoded image [dapickle]
+- composite: fix black greys in non-separable blend modes [kstanikviacbs]
+- composite: fix separable blend modes with transparent layers [kstanikviacbs]
+- fix incorrect output on 256-bit SVE with Highway < 1.1.0 [danielsilva-dotcms]
+- thumbnail: h and v were swapped in interesting_x/_y scale [kstanikviacbs]
+- svgload: fix colours of high bitdepth output with transparency [kstanikviacbs]
+- dzsave: generate extraFormats for non-default iiif3 output [atomotic]
+- pngload: fix page handling [showfom]
+- draw_mask: call wio on mask [kipcole9]
+- jxlsave: support @profile argument [kipcole9]
+- cast: fix cast down from large uint values [kronan-johan]
+
+30/11/26 8.19.0
 
 - cpp: add orientation() to VImage [pszemus]
 - smartcrop: introduce cropping by a specific point of interest [pszemus]
@@ -67,9 +81,21 @@ date-tbd 8.19.0
 - add vips_image_get_blob_value()
 - dzsave: reject imagename containing path separator [lovell]
 - heifsave: force identity matrix for lossless cicp [mertalev]
+- add VIPS_FOREIGN_SAVEABLE_CICP, SAVEABLE_scRGB
 - rename uhdr2scRGB as UHDR2scRGB
+- radload: support packed XYZE images [fuzzyrichie]
+- colour: add built-in Linear Rec.2020 profile [chrisabra]
+- dcrawload: load as CICP tagged Linear Rec.2020, add auto-brightness
+  option [chrisabra]
+- dcrawload: don't fail when a preview can't be unpacked [mertalev]
+- heifsave: add options string for encoder-specific parameters [xiujunwang]
+- uhdrload: read the base image sequentially and with fail_on [mertalev]
+- UHDR2scRGB: apply RGB gainmaps in the base or gainmap gamut [mertalev]
+- uhdrsave: apply keep and the JPEG options to a gainmap image [mertalev]
+- jpegsave: pass options on to uhdrsave [mertalev]
+- dcrawload: default to 16-bit load
 
-tdb 8.18.8
+27/11/26 8.18.8
 
 - jxlsave: don't save bad profiles [Lumaraf]
 - invertlut: prevent possible integer overflow [Shubham Raj]
@@ -85,11 +111,18 @@ tdb 8.18.8
 - tiffload: limit total height [JiHeun]
 - sink_screen: move render_free() inside the global render lock [octopus-kkk]
 - icc_transform: copy blob, not raw pointer [chehov]
-- heifload, pdfload, webpload, gifload: check total height in multipage images
+- heifload, pdfload, webpload, gifload, jxlload: check total multipage height
 - libnsgif: update from upstream
 - pngload: allow PNG images containing invalid CMF [lovell]
 - heifload: raise security limits on references, again
 - tiffload: missing free on error path [AploSec]
+- text: prevent fontconfig init race condition [lovell]
+- cplusplus: prevent error buffer race condition [l-barba]
+- ensure image history is restored on load [fuzzyrichie]
+- dbuf: fix return value of `vips_dbuf_writef()` [fuzzyrichie]
+- tiffsave: fix IPTC write with libtiff >= 4.2.0 [fuzzyrichie]
+- abs: guard against integer overflow [lovell]
+- tiffload: take a copy of the JPEG Huffman tables inside mutex [Socialpranker]
 
 20/9/26 8.18.7
 

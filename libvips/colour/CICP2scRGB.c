@@ -44,6 +44,67 @@
 
 #include "pcolour.h"
 
+/**
+ * VipsCICPColourPrimaries:
+ * @VIPS_CICP_COLOUR_PRIMARIES_BT709:
+ * @VIPS_CICP_COLOUR_PRIMARIES_UNSPECIFIED:
+ * @VIPS_CICP_COLOUR_PRIMARIES_BT470M:
+ * @VIPS_CICP_COLOUR_PRIMARIES_BT470BG:
+ * @VIPS_CICP_COLOUR_PRIMARIES_BT601:
+ * @VIPS_CICP_COLOUR_PRIMARIES_SMPTE240:
+ * @VIPS_CICP_COLOUR_PRIMARIES_GENERIC_FILM:
+ * @VIPS_CICP_COLOUR_PRIMARIES_BT2020:
+ * @VIPS_CICP_COLOUR_PRIMARIES_SMPTE428:
+ * @VIPS_CICP_COLOUR_PRIMARIES_SMPTE431: Also knows as dci-p3
+ * @VIPS_CICP_COLOUR_PRIMARIES_SMPTE432: Also known as display-p3
+ * @VIPS_CICP_COLOUR_PRIMARIES_EBU3213:
+ *
+ * The set of supported CICP primaries. See [method@Image.CICP2scRGB].
+ */
+
+/**
+ * VipsCICPTransferCharacteristics:
+ * @VIPS_CICP_TRANSFER_BT709:
+ * @VIPS_CICP_TRANSFER_UNSPECIFIED:
+ * @VIPS_CICP_TRANSFER_BT470M: Gamma 2.2
+ * @VIPS_CICP_TRANSFER_BT470BG: Gamma 2.8
+ * @VIPS_CICP_TRANSFER_BT601:
+ * @VIPS_CICP_TRANSFER_SMPTE240:
+ * @VIPS_CICP_TRANSFER_LINEAR:
+ * @VIPS_CICP_TRANSFER_LOG_100:
+ * @VIPS_CICP_TRANSFER_LOG_100_SQRT10:
+ * @VIPS_CICP_TRANSFER_IEC61966:
+ * @VIPS_CICP_TRANSFER_BT1361:
+ * @VIPS_CICP_TRANSFER_SRGB:
+ * @VIPS_CICP_TRANSFER_BT2020_10BIT:
+ * @VIPS_CICP_TRANSFER_BT2020_12BIT:
+ * @VIPS_CICP_TRANSFER_PQ : Also known as ITU-R BT.2100 PQ
+ * @VIPS_CICP_TRANSFER_SMPTE428:
+ * @VIPS_CICP_TRANSFER_HLG: Also known as ITU-R BT.2100 HLG
+ *
+ * The set of supported CICP transfer functions. See [method@Image.CICP2scRGB].
+ */
+
+/**
+ * VipsCICPMatrixCoefficients:
+ * @VIPS_CICP_MATRIX_RGB: Identity
+ * @VIPS_CICP_MATRIX_BT709:
+ * @VIPS_CICP_MATRIX_UNSPECIFIED:
+ * @VIPS_CICP_MATRIX_FCC:
+ * @VIPS_CICP_MATRIX_BT470BG:
+ * @VIPS_CICP_MATRIX_BT601:
+ * @VIPS_CICP_MATRIX_SMPTE240:
+ * @VIPS_CICP_MATRIX_YCGCO:
+ * @VIPS_CICP_MATRIX_BT2020_NCL:
+ * @VIPS_CICP_MATRIX_BT2020_CL:
+ * @VIPS_CICP_MATRIX_SMPTE2085:
+ * @VIPS_CICP_MATRIX_CHROMA_NCL:
+ * @VIPS_CICP_MATRIX_CHROMA_CL:
+ * @VIPS_CICP_MATRIX_ICTCP:
+ *
+ * The CICP matrix coefficients. Only the identity matrix is supported.
+ */
+
 gboolean
 vips__image_is_cicp(VipsImage *image)
 {
@@ -159,9 +220,8 @@ typedef struct _VipsCICP2scRGB {
 
 	VipsCICPColourPrimaries colour_primaries;
 	VipsCICPTransferCharacteristics transfer_characteristics;
-
-	VipsCICPMatrixCoefficients matrix_coefficients; // unused
-	int full_range_flag; // unused
+	VipsCICPMatrixCoefficients matrix_coefficients;
+	int full_range_flag;
 
 	/* Conversion matrix from source primaries to BT.709 (scRGB).
 	 */
@@ -499,22 +559,20 @@ vips_CICP2scRGB_build_lut(VipsCICPTransferCharacteristics transfer, int n)
 static int
 vips_CICP2scRGB_build(VipsObject *object)
 {
-	VipsObjectClass *class = VIPS_OBJECT_GET_CLASS(object);
 	VipsColour *colour = VIPS_COLOUR(object);
 	VipsColourCode *code = VIPS_COLOUR_CODE(object);
 	VipsCICP2scRGB *cicp = (VipsCICP2scRGB *) object;
-
-	if (code->in &&
-		!vips__image_is_cicp(code->in)) {
-		vips_error(class->nickname, "%s", _("no CICP metadata"));
-		return -1;
-	}
 
 	// input image we want
 	if (code->in &&
 		code->in->Type == VIPS_INTERPRETATION_RGB16) {
 		code->input_format = VIPS_FORMAT_USHORT;
 		code->input_interpretation = VIPS_INTERPRETATION_RGB16;
+	}
+	else if (code->in &&
+		code->in->Type == VIPS_INTERPRETATION_scRGB) {
+		code->input_format = VIPS_FORMAT_FLOAT;
+		code->input_interpretation = VIPS_INTERPRETATION_scRGB;
 	}
 	else {
 		code->input_format = VIPS_FORMAT_UCHAR;
@@ -528,27 +586,33 @@ vips_CICP2scRGB_build(VipsObject *object)
 	colour->format = VIPS_FORMAT_FLOAT;
 
 	if (code->in) {
+		/* Override CICP settings with image values, unless the settings have
+		 * come from operation parameters.
+		 */
 		int cicp_primaries;
 		int cicp_transfer;
 		int cicp_matrix;
 		int cicp_range;
-		if (vips__image_get_cicp(code->in,
-				&cicp_primaries, &cicp_transfer, &cicp_matrix, &cicp_range))
-			return -1;
-
-		cicp->colour_primaries = cicp_primaries;
-		cicp->transfer_characteristics = cicp_transfer;
-		cicp->matrix_coefficients = cicp_matrix;
-		cicp->full_range_flag = cicp_range;
+		if (vips__image_is_cicp(code->in) &&
+			!vips__image_get_cicp(code->in,
+				&cicp_primaries, &cicp_transfer, &cicp_matrix, &cicp_range)) {
+			if (!vips_object_argument_isset(object, "colour_primaries"))
+				cicp->colour_primaries = cicp_primaries;
+			if (!vips_object_argument_isset(object, "transfer_characteristics"))
+				cicp->transfer_characteristics = cicp_transfer;
+			if (!vips_object_argument_isset(object, "matrix_coefficients"))
+				cicp->matrix_coefficients = cicp_matrix;
+			cicp->full_range_flag = cicp_range;
+		}
 
 		memcpy(cicp->conversion_matrix,
-			vips_CICP2scRGB_get_matrix(cicp_primaries), 9 * sizeof(float));
+			vips_CICP2scRGB_get_matrix(cicp->colour_primaries), 9 * sizeof(float));
 		memcpy(cicp->luminance_coeffs,
-			vips_cicp_get_luminance(cicp_primaries), 3 * sizeof(float));
+			vips_cicp_get_luminance(cicp->colour_primaries), 3 * sizeof(float));
 
 		cicp->lut_size = code->input_format == VIPS_FORMAT_UCHAR ? 256 : 65536;
 		cicp->transfer_lut =
-			vips_CICP2scRGB_build_lut(cicp_transfer, cicp->lut_size);
+			vips_CICP2scRGB_build_lut(cicp->transfer_characteristics, cicp->lut_size);
 	}
 
 	if (VIPS_OBJECT_CLASS(vips_CICP2scRGB_parent_class)->build(object))
@@ -582,6 +646,30 @@ vips_CICP2scRGB_build(VipsObject *object)
 	} \
 }
 
+#define CICP2SCRGB_LOOPF(TYPE) \
+{ \
+	TYPE *restrict p = (TYPE *) in[0]; \
+	float *restrict q = (float *) out; \
+	const float *matrix = cicp->conversion_matrix; \
+	const float *luminance = cicp->luminance_coeffs; \
+	const gboolean is_hlg = \
+		cicp->transfer_characteristics == VIPS_CICP_TRANSFER_HLG; \
+\
+	for (int i = 0; i < width; i++) { \
+		float r = p[0]; \
+		float g = p[1]; \
+		float b = p[2]; \
+		p += 3; \
+\
+		if (is_hlg) \
+			vips_hlg_ootf(&r, &g, &b, luminance); \
+\
+		vips_cicp_apply_matrix(matrix, r, g, b, &q[0], &q[1], &q[2]); \
+\
+		q += 3; \
+	} \
+}
+
 static void
 vips_CICP2scRGB_line(VipsColour *colour, VipsPel *out, VipsPel **in, int width)
 {
@@ -594,6 +682,10 @@ vips_CICP2scRGB_line(VipsColour *colour, VipsPel *out, VipsPel **in, int width)
 
 	case VIPS_FORMAT_USHORT:
 		CICP2SCRGB_LOOP(unsigned short);
+		break;
+
+	case VIPS_FORMAT_FLOAT:
+		CICP2SCRGB_LOOPF(float);
 		break;
 
 	default:
@@ -619,11 +711,38 @@ vips_CICP2scRGB_class_init(VipsCICP2scRGBClass *class)
 
 	colour_class->process_line = vips_CICP2scRGB_line;
 
+	VIPS_ARG_ENUM(class, "colour_primaries", 2,
+		_("Colour primaries"),
+		_("CICP colour primaries (H.273 Table 2)"),
+		VIPS_ARGUMENT_OPTIONAL_INPUT,
+		G_STRUCT_OFFSET(VipsCICP2scRGB, colour_primaries),
+		VIPS_TYPE_CICP_COLOUR_PRIMARIES,
+		VIPS_CICP_COLOUR_PRIMARIES_BT709);
+
+	VIPS_ARG_ENUM(class, "transfer_characteristics", 3,
+		_("Transfer characteristics"),
+		_("CICP transfer characteristics (H.273 Table 3)"),
+		VIPS_ARGUMENT_OPTIONAL_INPUT,
+		G_STRUCT_OFFSET(VipsCICP2scRGB, transfer_characteristics),
+		VIPS_TYPE_CICP_TRANSFER_CHARACTERISTICS,
+		VIPS_CICP_TRANSFER_SRGB);
+
+	VIPS_ARG_ENUM(class, "matrix_coefficients", 4,
+		_("Matrix coefficients"),
+		_("CICP matrix coefficients (H.273 Table 4)"),
+		VIPS_ARGUMENT_OPTIONAL_INPUT,
+		G_STRUCT_OFFSET(VipsCICP2scRGB, matrix_coefficients),
+		VIPS_TYPE_CICP_MATRIX_COEFFICIENTS,
+		VIPS_CICP_MATRIX_RGB);
+
 }
 
 static void
 vips_CICP2scRGB_init(VipsCICP2scRGB *cicp)
 {
+	cicp->colour_primaries = VIPS_CICP_COLOUR_PRIMARIES_BT709;
+	cicp->transfer_characteristics = VIPS_CICP_TRANSFER_SRGB;
+	cicp->matrix_coefficients = VIPS_CICP_MATRIX_RGB;
 }
 
 /**
@@ -632,7 +751,9 @@ vips_CICP2scRGB_init(VipsCICP2scRGB *cicp)
  * @out: (out): output image
  * @...: `NULL`-terminated list of optional named arguments
  *
- * Transform an image with CICP signal to scRGB.
+ * Transform an image with CICP signal to scRGB. If present, the target colour
+ * encoding is set by the CICP tags on @in. These can be overridden with those
+ * specified via the optional CICP arguments.
  *
  * PQ and HLG are scaled so that 1.0 is BT.2408 reference white (203 nits).
  *
@@ -642,6 +763,11 @@ vips_CICP2scRGB_init(VipsCICP2scRGB *cicp)
  * - [const@META_CICP_TRANSFER_CHARACTERISTICS]
  * - [const@META_CICP_MATRIX_COEFFICIENTS]
  * - [const@META_CICP_FULL_RANGE_FLAG]
+ *
+ * ::: tip "Optional arguments"
+ *     * @colour_primaries: #VipsCICPColourPrimaries, target primaries (default %VIPS_CICP_COLOUR_PRIMARIES_BT709)
+ *     * @transfer_characteristics: #VipsCICPTransferCharacteristics, target transfer (default %VIPS_CICP_TRANSFER_SRGB)
+ *     * @matrix_coefficients: #VipsCICPMatrixCoefficients, target matrix (default %VIPS_CICP_MATRIX_RGB)
  *
  * ::: seealso
  *     [method@Image.scRGB2CICP].

@@ -136,6 +136,8 @@ typedef struct _VipsForeignSaveHeif {
 	 */
 	const char *tune;
 
+	const char *options;
+
 } VipsForeignSaveHeif;
 
 typedef VipsForeignSaveClass VipsForeignSaveHeifClass;
@@ -267,25 +269,6 @@ vips_foreign_save_heif_add_orig_icc(VipsForeignSaveHeif *heif)
 	return 0;
 }
 
-#ifdef HAVE_HEIF_CONTENT_LIGHT_LEVEL
-static gboolean
-vips_foreign_save_heif_get_clli(VipsImage *image,
-	struct heif_content_light_level *content_light_level)
-{
-	int max_content_light_level;
-	int max_frame_average_light_level;
-	if (vips__image_get_clli(image,
-		&max_content_light_level, &max_frame_average_light_level))
-		return FALSE;
-
-	content_light_level->max_content_light_level = max_content_light_level;
-	content_light_level->max_pic_average_light_level =
-		max_frame_average_light_level;
-
-	return TRUE;
-}
-#endif /*HAVE_HEIF_CONTENT_LIGHT_LEVEL*/
-
 static int
 vips_foreign_save_heif_write_page(VipsForeignSaveHeif *heif, int page)
 {
@@ -312,14 +295,34 @@ vips_foreign_save_heif_write_page(VipsForeignSaveHeif *heif, int page)
 	options = heif_encoding_options_alloc();
 	options->save_alpha_channel = save->ready->Bands > 3;
 
+#ifdef HAVE_HEIF_CONTENT_LIGHT_LEVEL
+	if (vips__image_is_clli(save->ready)) {
+		int max_content_light_level;
+		int max_frame_average_light_level;
+		if (vips__image_get_clli(save->ready,
+			&max_content_light_level, &max_frame_average_light_level)) {
+			heif_encoding_options_free(options);
+			return -1;
+		}
+
+		struct heif_content_light_level clli = {
+			.max_content_light_level = max_content_light_level,
+			.max_pic_average_light_level = max_frame_average_light_level,
+		};
+		heif_image_set_content_light_level(heif->img, &clli);
+	}
+#endif /*HAVE_HEIF_CONTENT_LIGHT_LEVEL*/
+
 #ifdef HAVE_HEIF_ENCODING_OPTIONS_OUTPUT_NCLX_PROFILE
-	int colour_primaries;
-	int transfer_characteristics;
-	int matrix_coefficients;
-	int full_range_flag;
-	if (!vips__image_get_cicp(save->ready, &colour_primaries,
-		&transfer_characteristics, &matrix_coefficients, &full_range_flag)) {
-		if (!(nclx = heif_nclx_color_profile_alloc())) {
+	if (vips__image_is_cicp(save->ready)) {
+		int colour_primaries;
+		int transfer_characteristics;
+		int matrix_coefficients;
+		int full_range_flag;
+		if (vips__image_get_cicp(save->ready,
+				&colour_primaries, &transfer_characteristics,
+				&matrix_coefficients, &full_range_flag) ||
+			(!(nclx = heif_nclx_color_profile_alloc()))) {
 			heif_encoding_options_free(options);
 			return -1;
 		}
@@ -338,8 +341,7 @@ vips_foreign_save_heif_write_page(VipsForeignSaveHeif *heif, int page)
 		 */
 		if ((save->profile ||
 				vips_image_get_typeof(save->ready, VIPS_META_ICC_NAME)) &&
-			(transfer_characteristics == VIPS_CICP_TRANSFER_PQ ||
-				transfer_characteristics == VIPS_CICP_TRANSFER_HLG))
+			vips__image_is_cicp_hdr(save->ready))
 			options->save_two_colr_boxes_when_ICC_and_nclx_available = 1;
 #endif
 	}
@@ -371,13 +373,6 @@ vips_foreign_save_heif_write_page(VipsForeignSaveHeif *heif, int page)
 	 */
 	options->image_orientation = vips_image_get_orientation(save->ready);
 #endif
-
-#ifdef HAVE_HEIF_CONTENT_LIGHT_LEVEL
-	struct heif_content_light_level clli;
-
-	if (vips_foreign_save_heif_get_clli(save->ready, &clli))
-		heif_image_set_content_light_level(heif->img, &clli);
-#endif /*HAVE_HEIF_CONTENT_LIGHT_LEVEL*/
 
 #ifdef DEBUG
 	GTimer *timer = g_timer_new();
@@ -567,6 +562,7 @@ vips_foreign_save_heif_write(struct heif_context *ctx,
 static int
 vips_foreign_save_heif_build(VipsObject *object)
 {
+	VipsObjectClass *class = VIPS_OBJECT_GET_CLASS(object);
 	VipsForeignSave *save = (VipsForeignSave *) object;
 	VipsForeignSaveHeif *heif = (VipsForeignSaveHeif *) object;
 
@@ -751,9 +747,42 @@ vips_foreign_save_heif_build(VipsObject *object)
 		}
 	}
 
-	/* TODO .. support extra per-encoder params with
-	 * heif_encoder_list_parameters().
-	 */
+	if (heif->options) {
+		const char *p = heif->options;
+		VipsToken token;
+		char name[VIPS_PATH_MAX];
+		char value[VIPS_PATH_MAX];
+
+		if (strlen(p) >= VIPS_PATH_MAX) {
+			vips_error(class->nickname, "%s", _("options string too long"));
+			return -1;
+		}
+
+		while ((p = vips__token_get(p, &token, name, sizeof(name) - 1))) {
+			if (token != VIPS_TOKEN_STRING) {
+				vips_error(class->nickname, "%s", _("expected parameter name"));
+				return -1;
+			}
+			if (!(p = vips__token_need(p, VIPS_TOKEN_EQUALS,
+					  value, sizeof(value) - 1)) ||
+				!(p = vips__token_need(p, VIPS_TOKEN_STRING,
+					  value, sizeof(value) - 1)))
+				return -1;
+
+			error = heif_encoder_set_parameter(heif->encoder, name, value);
+			if (error.code) {
+				vips__heif_error(&error);
+				return -1;
+			}
+
+			if (!(p = vips__token_get(p, &token, value, sizeof(value) - 1)))
+				break;
+			if (token != VIPS_TOKEN_COMMA) {
+				vips_error(class->nickname, "%s", _("expected comma"));
+				return -1;
+			}
+		}
+	}
 
 	heif->page_width = save->ready->Xsize;
 	heif->page_height = vips_image_get_page_height(save->ready);
@@ -849,7 +878,9 @@ vips_foreign_save_heif_class_init(VipsForeignSaveHeifClass *class)
 	object_class->build = vips_foreign_save_heif_build;
 
 	save_class->saveable =
-		VIPS_FOREIGN_SAVEABLE_RGB | VIPS_FOREIGN_SAVEABLE_ALPHA;
+		VIPS_FOREIGN_SAVEABLE_RGB |
+		VIPS_FOREIGN_SAVEABLE_ALPHA |
+		VIPS_FOREIGN_SAVEABLE_CICP;
 	save_class->format_table = vips_heif_bandfmt;
 
 	VIPS_ARG_INT(class, "Q", 10,
@@ -918,6 +949,12 @@ vips_foreign_save_heif_class_init(VipsForeignSaveHeifClass *class)
 		G_STRUCT_OFFSET(VipsForeignSaveHeif, tune),
 		NULL);
 
+	VIPS_ARG_STRING(class, "options", 20,
+		_("Options"),
+		_("Encoder-specific options"),
+		VIPS_ARGUMENT_OPTIONAL_INPUT,
+		G_STRUCT_OFFSET(VipsForeignSaveHeif, options),
+		NULL);
 }
 
 static void

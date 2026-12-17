@@ -135,6 +135,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 
 #include <vips/vips.h>
 #include <vips/internal.h>
@@ -237,7 +238,7 @@ typedef struct {
 	VipsRegion *decode;
 	VipsRegion *previous;
 
-	/* Number of next frame we composite to the canvas.
+	/* Number of next frame within APNG file we will read.
 	 */
 	int next_frame;
 
@@ -1301,11 +1302,12 @@ png2vips_apng_generate(VipsRegion *out_region,
 	}
 
 	while (read->y_pos < VIPS_RECT_BOTTOM(r)) {
+		// frame number within output image
 		int frame_no = read->y_pos / read->page_height;
 
 		/* Read to frame containing r.
 		 */
-		while (read->next_frame <= frame_no)
+		while (read->next_frame - read->page <= frame_no)
 			if (png2vips_apng_read_next_frame(read))
 				return -1;
 
@@ -1746,31 +1748,6 @@ vips_png_add_original_icc(Write *write)
 	return 0;
 }
 
-#if defined(PNG_cLLI_SUPPORTED) && \
-	defined(PNG_FIXED_POINT_SUPPORTED)
-static gboolean
-vips_png_get_clli(VipsImage *in,
-	png_uint_32 *max_cll, png_uint_32 *max_fall)
-{
-	int max_content_light_level;
-	int max_frame_average_light_level;
-	if (vips__image_get_clli(in,
-		&max_content_light_level, &max_frame_average_light_level))
-		return FALSE;
-
-	guint64 scaled_max_cll = (guint64) max_content_light_level * 10000;
-	guint64 scaled_max_fall = (guint64) max_frame_average_light_level * 10000;
-	if (scaled_max_cll > PNG_UINT_31_MAX ||
-		scaled_max_fall > PNG_UINT_31_MAX)
-		return FALSE;
-
-	*max_cll = (png_uint_32) scaled_max_cll;
-	*max_fall = (png_uint_32) scaled_max_fall;
-
-	return TRUE;
-}
-#endif /*PNG_cLLI_SUPPORTED*/
-
 /* Write a VIPS image to PNG.
  */
 static int
@@ -1975,13 +1952,17 @@ write_vips(Write *write,
 	}
 
 #ifdef PNG_cICP_SUPPORTED
-	int colour_primaries;
-	int transfer_characteristics;
-	int matrix_coefficients;
-	int full_range_flag;
+	if (vips__image_is_cicp(in)) {
+		int colour_primaries;
+		int transfer_characteristics;
+		int matrix_coefficients;
+		int full_range_flag;
 
-	if (!vips__image_get_cicp(in, &colour_primaries, &transfer_characteristics,
-			&matrix_coefficients, &full_range_flag)) {
+		if (vips__image_get_cicp(in,
+			&colour_primaries, &transfer_characteristics,
+			&matrix_coefficients, &full_range_flag))
+			return -1;
+
 		png_set_cICP(write->pPng, write->pInfo,
 			(png_byte) colour_primaries,
 			(png_byte) transfer_characteristics,
@@ -1996,12 +1977,15 @@ write_vips(Write *write,
 
 #if defined(PNG_cLLI_SUPPORTED) && \
 	defined(PNG_FIXED_POINT_SUPPORTED)
-	png_uint_32 max_cll;
-	png_uint_32 max_fall;
+	if (vips__image_is_clli(in)) {
+		int max_cll;
+		int max_fall;
+		if (vips__image_get_clli(in, &max_cll, &max_fall))
+			return -1;
 
-	if (vips_png_get_clli(in, &max_cll, &max_fall))
 		png_set_cLLI_fixed(write->pPng, write->pInfo,
-			max_cll, max_fall);
+			max_cll * 10000, max_fall * 10000);
+	}
 #endif /*PNG_cLLI_SUPPORTED*/
 
 #ifdef HAVE_QUANTIZATION

@@ -12,14 +12,10 @@ If your pull request introduces a new API, add an entry to the [ChangeLog](
 ChangeLog) file crediting yourself and any co-authors. This file is used when
 preparing release notes.
 
-<!-- TODO: Uncomment this for the 8.19 cycle.
-
 ## Bug fixes
 
 Bug fixes should also target the `master` branch. Fixes that do not introduce
 API changes generally should not update the [ChangeLog](ChangeLog) file.
-
--->
 
 ## Code style
 
