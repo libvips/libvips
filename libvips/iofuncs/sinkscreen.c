@@ -87,7 +87,7 @@ typedef struct {
 	/* The tile contains calculated pixels. Though the region may have been
 	 * invalidated behind our backs: we have to check that too.
 	 */
-	gboolean painted;
+	gboolean painted; // (atomic)
 
 	/* The tile is on the dirty list. This saves us having to search the
 	 * dirty list all the time.
@@ -381,7 +381,7 @@ tile_dirty_set(Tile *tile)
 		g_assert(!g_slist_find(render->dirty, tile));
 		render->dirty = g_slist_prepend(render->dirty, tile);
 		tile->dirty = TRUE;
-		tile->painted = FALSE;
+		g_atomic_int_set(&tile->painted, FALSE);
 	}
 	else
 		g_assert(g_slist_find(render->dirty, tile));
@@ -452,7 +452,7 @@ render_work(VipsThreadState *state, void *a)
 		g_private_set(&render_worker_key, NULL);
 		return -1;
 	}
-	tile->painted = TRUE;
+	g_atomic_int_set(&tile->painted, TRUE);
 
 	if (!render->shutdown &&
 		render->notify)
@@ -705,7 +705,7 @@ render_tile_add(Tile *tile, VipsRect *area)
 	g_assert(!render_tile_lookup(render, area));
 
 	tile->area = *area;
-	tile->painted = FALSE;
+	g_atomic_int_set(&tile->painted, FALSE);
 
 	/* Ignore buffer allocate errors, there's not much we could do with
 	 * them.
@@ -756,7 +756,7 @@ tile_queue(Tile *tile, VipsRegion *reg)
 	VIPS_DEBUG_MSG("tile_queue: adding tile %p %dx%d to dirty\n",
 		tile, tile->area.left, tile->area.top);
 
-	tile->painted = FALSE;
+	g_atomic_int_set(&tile->painted, FALSE);
 	tile_touch(tile);
 
 	if (render->notify) {
@@ -787,7 +787,7 @@ tile_queue(Tile *tile, VipsRegion *reg)
 
 		g_mutex_lock(&render->lock);
 
-		tile->painted = TRUE;
+		g_atomic_int_set(&tile->painted, TRUE);
 	}
 }
 
@@ -880,7 +880,7 @@ tile_copy(Tile *tile, VipsRegion *to)
 	/* If the tile is painted, copy over the pixels. Otherwise, fill with
 	 * zero.
 	 */
-	if (tile->painted && !tile->region->invalid) {
+	if (g_atomic_int_get(&tile->painted) && !tile->region->invalid) {
 		int len = VIPS_IMAGE_SIZEOF_PEL(to->im) * ovlap.width;
 
 		int y;
@@ -989,7 +989,7 @@ mask_fill(VipsRegion *out, void *seq, void *a, void *b, gboolean *stop)
 
 			tile = render_tile_lookup(render, &area);
 			value = (tile &&
-						tile->painted &&
+						g_atomic_int_get(&tile->painted) &&
 						!tile->region->invalid)
 				? 255
 				: 0;
