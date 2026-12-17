@@ -1097,12 +1097,23 @@ render_allocate_private(VipsThreadState *state, void *a, gboolean *stop)
 		return 0;
 	}
 
+	Tile *tile;
+
+	g_mutex_lock(&render->lock);
+
 	/* Get the dirty tile, if any.
 	 */
-	g_mutex_lock(&render->lock);
-	rstate->tile = render_tile_dirty_get(render);
-	VIPS_DEBUG_MSG_AMBER("render_allocate_private: allocated tile %p\n",
-		rstate->tile);
+	if (!(tile = render_tile_dirty_get(render))) {
+		VIPS_DEBUG_MSG_GREEN("render_allocate_private: stopping\n");
+		g_atomic_int_set(stop, TRUE);
+		rstate->tile = NULL;
+	}
+	else {
+		rstate->tile = tile;
+		VIPS_DEBUG_MSG_AMBER("render_allocate_private: allocated tile %p\n",
+			rstate->tile);
+	}
+
 	g_mutex_unlock(&render->lock);
 
 	return 0;
