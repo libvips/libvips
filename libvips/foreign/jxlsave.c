@@ -599,6 +599,7 @@ static int
 vips_foreign_save_jxl_set_header(VipsForeignSaveJxl *jxl, VipsImage *in)
 {
 	VipsObjectClass *class = VIPS_OBJECT_GET_CLASS(jxl);
+	VipsForeignSave *save = VIPS_FOREIGN_SAVE(jxl);
 
 	JxlEncoderInitBasicInfo(&jxl->info);
 
@@ -709,6 +710,27 @@ vips_foreign_save_jxl_set_header(VipsForeignSaveJxl *jxl, VipsImage *in)
 			return -1;
 		}
 	}
+
+	else if (save->profile) {
+		VipsBlob *profile = NULL;
+		if (vips_profile_load(save->profile, &profile, NULL))
+			return -1;
+
+		if (profile) {
+			size_t length;
+			const void *data = vips_blob_get(profile, &length);
+
+#ifdef DEBUG
+			printf("attaching %zd bytes of ICC from %s\n",
+				length, save->profile);
+#endif /*DEBUG*/
+
+			if (JxlEncoderSetICCProfile(jxl->encoder, (guint8 *) data, length))
+				g_debug("bad ICC profile not saved");
+			vips_area_unref(VIPS_AREA(profile));
+		}
+	}
+
 	else if (vips_image_get_typeof(in, VIPS_META_ICC_NAME)) {
 		const void *data;
 		size_t length;
@@ -722,6 +744,7 @@ vips_foreign_save_jxl_set_header(VipsForeignSaveJxl *jxl, VipsImage *in)
 		if (JxlEncoderSetICCProfile(jxl->encoder, (guint8 *) data, length))
 			g_debug("bad ICC profile not saved");
 	}
+
 	else if (vips__image_is_cicp(in) &&
 		vips_foreign_save_jxl_cicp_to_jxl(in, &jxl->color_encoding)) {
 #ifdef DEBUG

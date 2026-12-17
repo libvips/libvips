@@ -606,13 +606,13 @@ vips_CICP2scRGB_build(VipsObject *object)
 		}
 
 		memcpy(cicp->conversion_matrix,
-			vips_CICP2scRGB_get_matrix(cicp_primaries), 9 * sizeof(float));
+			vips_CICP2scRGB_get_matrix(cicp->colour_primaries), 9 * sizeof(float));
 		memcpy(cicp->luminance_coeffs,
-			vips_cicp_get_luminance(cicp_primaries), 3 * sizeof(float));
+			vips_cicp_get_luminance(cicp->colour_primaries), 3 * sizeof(float));
 
 		cicp->lut_size = code->input_format == VIPS_FORMAT_UCHAR ? 256 : 65536;
 		cicp->transfer_lut =
-			vips_CICP2scRGB_build_lut(cicp_transfer, cicp->lut_size);
+			vips_CICP2scRGB_build_lut(cicp->transfer_characteristics, cicp->lut_size);
 	}
 
 	if (VIPS_OBJECT_CLASS(vips_CICP2scRGB_parent_class)->build(object))

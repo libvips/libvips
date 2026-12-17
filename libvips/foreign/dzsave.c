@@ -715,7 +715,7 @@ write_json(VipsForeignSaveDz *dz)
 
 	/* dz->file_suffix has a leading "." character.
 	 */
-	const char *suffix = dz->file_suffix[0] == '.'
+	const char *format = dz->file_suffix[0] == '.'
 		? dz->file_suffix + 1
 		: dz->file_suffix;
 
@@ -726,9 +726,10 @@ write_json(VipsForeignSaveDz *dz)
 
 	filename = g_build_filename(dz->root_name, "info.json", NULL);
 
-	if (dz->layout == VIPS_FOREIGN_DZ_LAYOUT_IIIF3)
+	vips_dbuf_writef(&dbuf, "{\n");
+
+	if (dz->layout == VIPS_FOREIGN_DZ_LAYOUT_IIIF3) {
 		vips_dbuf_writef(&dbuf,
-			"{\n"
 			"  \"@context\": "
 			"\"http://iiif.io/api/image/3/context.json\",\n"
 			"  \"id\": \"%s/%s\",\n"
@@ -737,9 +738,20 @@ write_json(VipsForeignSaveDz *dz)
 			"  \"protocol\": \"http://iiif.io/api/image\",\n",
 			dz->id ? dz->id : "https://example.com/iiif",
 			dz->imagename);
+
+		if (!g_str_equal(format, "jpg")) {
+			vips_dbuf_writef(&dbuf,
+				"  \"extraFormats\": [\n"
+				"    \"%s\"\n"
+				"  ],\n"
+				"  \"preferredFormats\": [\n"
+				"    \"%s\"\n"
+				"  ],\n",
+				format, format);
+		}
+	}
 	else
 		vips_dbuf_writef(&dbuf,
-			"{\n"
 			"  \"@context\": "
 			"\"http://iiif.io/api/image/2/context.json\",\n"
 			"  \"@id\": \"%s/%s\",\n"
@@ -757,7 +769,7 @@ write_json(VipsForeignSaveDz *dz)
 			"  \"protocol\": \"http://iiif.io/api/image\",\n",
 			dz->id ? dz->id : "https://example.com/iiif",
 			dz->imagename,
-			suffix);
+			format);
 
 	/* "sizes" is needed for the full/ set of untiled images, which we
 	 * don't yet support. Leave this commented out for now.

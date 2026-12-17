@@ -811,6 +811,24 @@ class TestForeign:
             pyvips.Image.new_from_file(APNG_ANIM_FILE, page=5, n=1)
 
     @skip_if_no_apng
+    def test_apng_load_page_n(self):
+        image = pyvips.Image.xyz(32, 32, csize=32)
+        buf = image.pngsave_buffer(page_height=32)
+
+        image = pyvips.Image.pngload_buffer(buf, page=3, n=2)
+        assert image.height == 64
+        assert image(10, 10) == [10, 10, 3, 255]
+        assert image(10, 10 + 32) == [10, 10, 4, 255]
+
+        image = pyvips.Image.pngload_buffer(buf, page=12, n=1)
+        assert image.height == 32
+        assert image(10, 10) == [10, 10, 12, 255]
+
+        image = pyvips.Image.pngload_buffer(buf, page=12, n=-1)
+        assert image.height == (32 - 12) * 32
+        assert image(10, 10) == [10, 10, 12, 255]
+
+    @skip_if_no_apng
     def test_apng_dispose_background(self):
         # 4x4 canvas, 3 frames:
         # frame 0: full red, dispose=BACKGROUND
@@ -1807,6 +1825,27 @@ class TestForeign:
         with pytest.raises(pyvips.error.Error):
             im = pyvips.Image.new_from_file(TRUNCATED_SVGZ_FILE)
 
+    @skip_if_no("svgload")
+    def test_svgload_high_bitdepth_alpha(self):
+        fills = [("#3273a8", 0.1), ("#3273a8", 0.5), ("#3273a8", 0.8),
+                 ("#ffffff", 0.3), ("#ff0000", 0.5), ("#1d1d1d", 0.2)]
+        rects = "".join(f'<rect x="{i * 4}" width="4" height="4" '
+                        f'fill="{colour}" fill-opacity="{opacity}"/>'
+                        for i, (colour, opacity) in enumerate(fills))
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" '
+               f'width="{len(fills) * 4}" height="4">{rects}</svg>').encode()
+
+        im = pyvips.Image.svgload_buffer(svg, high_bitdepth=True)
+        if im.format != "float":
+            pytest.skip("cairo without RGBA128F")
+        assert im.interpretation == "scrgb"
+        srgb = im.colourspace("srgb")
+        for i, (colour, opacity) in enumerate(fills):
+            expected = [int(colour[j:j + 2], 16) for j in (1, 3, 5)]
+            pixel = srgb(i * 4 + 2, 2)
+            assert_almost_equal_objects(pixel[:3], expected, threshold=1)
+            assert abs(pixel[3] - opacity * 255) <= 1
+
     def test_csv(self):
         self.save_load("%s.csv", self.mono)
 
@@ -2091,6 +2130,20 @@ class TestForeign:
 
         y = pyvips.Image.new_from_file(filename + "_files/0/0_0.jpeg")
         assert y.get_typeof("icc-profile-data") != 0
+
+    @skip_if_no("dzsave")
+    def test_dzsave_iiif3(self):
+        filename = temp_filename(self.tempdir, '')
+        self.colour.dzsave(filename,
+                           layout="iiif3",
+                           suffix=".png")
+
+        import json
+        with open(f"{filename}/info.json", "r") as f:
+            data = json.load(f)
+
+        assert data["extraFormats"][0] == "png"
+        assert data["preferredFormats"][0] == "png"
 
     @skip_if_no("heifload")
     def test_heifload(self):
