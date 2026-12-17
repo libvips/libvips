@@ -175,6 +175,13 @@ sink_area_allocate_fn(VipsThreadState *state, void *a, gboolean *stop)
 
 	VIPS_DEBUG_MSG("sink_area_allocate_fn: %p\n", g_thread_self());
 
+	/* If we've requested stop, pass the message on.
+	 */
+	if (g_atomic_int_get(&state->stop)) {
+		g_atomic_int_set(stop, TRUE);
+		return 0;
+	}
+
 	/* Is the state x/y OK? New line or maybe new buffer or maybe even
 	 * all done.
 	 */

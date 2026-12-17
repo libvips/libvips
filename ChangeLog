@@ -11,6 +11,7 @@ tbd 8.19.1
 - draw_mask: call wio on mask [kipcole9]
 - jxlsave: support @profile argument [kipcole9]
 - cast: fix cast down from large uint values [kronan-johan]
+- sink: ensure stop signal is propagated [chagman]
 
 30/11/26 8.19.0
 
