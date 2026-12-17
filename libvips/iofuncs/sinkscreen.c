@@ -506,7 +506,7 @@ render_dirty_put(Render *render)
 		// set our private renderer going
 		vips_semaphore_up(&render->dirty_sem);
 	else {
-		// add to the worklist for thwe global renderer
+		// add to the worklist for the global renderer
 		g_mutex_lock(&render_dirty_lock);
 
 		if (render->dirty) {
@@ -1060,9 +1060,13 @@ render_thread_main(void *client)
 
 			VIPS_DEBUG_MSG_GREEN("render_thread_main: threadpool return\n");
 
+			g_mutex_lock(&render->lock);
+
 			/* Add back to the jobs list, if we need to.
 			 */
 			render_dirty_put(render);
+
+			g_mutex_unlock(&render->lock);
 
 			/* _get() does a ref to make sure we keep the render
 			 * alive during processing ... unref before we loop.
