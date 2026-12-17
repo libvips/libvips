@@ -10,6 +10,7 @@ tbd 8.19.1
 - pngload: fix page handling [showfom]
 - draw_mask: call wio on mask [kipcole9]
 - jxlsave: support @profile argument [kipcole9]
+- tiffload: use the selected page to pick the access mode [AnshulDesai]
 
 30/11/26 8.19.0
 

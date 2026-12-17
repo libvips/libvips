@@ -99,12 +99,13 @@ vips_foreign_load_tiff_dispose(GObject *gobject)
 }
 
 static VipsForeignFlags
-vips_foreign_load_tiff_get_flags_source(VipsSource *source)
+vips_foreign_load_tiff_get_flags_source(VipsSource *source,
+	int page, int subifd)
 {
 	VipsForeignFlags flags;
 
 	flags = 0;
-	if (vips__istifftiled_source(source))
+	if (vips__istifftiled_source(source, page, subifd))
 		flags |= VIPS_FOREIGN_PARTIAL;
 	else
 		flags |= VIPS_FOREIGN_SEQUENTIAL;
@@ -120,7 +121,7 @@ vips_foreign_load_tiff_get_flags_filename(const char *filename)
 
 	if (!(source = vips_source_new_from_file(filename)))
 		return 0;
-	flags = vips_foreign_load_tiff_get_flags_source(source);
+	flags = vips_foreign_load_tiff_get_flags_source(source, 0, -1);
 	VIPS_UNREF(source);
 
 	return flags;
@@ -134,7 +135,8 @@ vips_foreign_load_tiff_get_flags(VipsForeignLoad *load)
 	if (!tiff->source)
 		return 0;
 
-	return vips_foreign_load_tiff_get_flags_source(tiff->source);
+	return vips_foreign_load_tiff_get_flags_source(tiff->source,
+		tiff->page, tiff->subifd);
 }
 
 static int

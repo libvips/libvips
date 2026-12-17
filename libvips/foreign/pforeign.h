@@ -69,7 +69,7 @@ int vips__tiff_write_target(VipsImage *in, VipsTarget *target,
 	int page_height);
 
 gboolean vips__istiff_source(VipsSource *source);
-gboolean vips__istifftiled_source(VipsSource *source);
+gboolean vips__istifftiled_source(VipsSource *source, int page, int subifd);
 int vips__tiff_read_header_source(VipsSource *source, VipsImage *out,
 	int page, int n, gboolean autorotate, int subifd, VipsFailOn fail_on,
 	gboolean unlimited);

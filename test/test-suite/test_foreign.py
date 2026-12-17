@@ -1251,6 +1251,14 @@ class TestForeign:
         assert y.get("iptc-data") == b"hello world"
 
     @skip_if_no("tiffload")
+    def test_tiff_tile_strip_pages(self):
+        # page 0 is tiled, page 1 is stripped
+        tiled = pyvips.Image.new_from_file(TIF_TILE_STRIP_PAGES_FILE)
+        stripped = pyvips.Image.new_from_file(TIF_TILE_STRIP_PAGES_FILE, page=1)
+        assert stripped.max() == tiled.max()
+        assert stripped.avg() == tiled.avg()
+
+    @skip_if_no("tiffload")
     @pytest.mark.xfail(raises=AssertionError, reason="fails when libtiff was configured with --disable-old-jpeg")
     def test_tiff_ojpeg(self):
         def tiff_ojpeg_tile_valid(im):

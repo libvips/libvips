@@ -3518,9 +3518,36 @@ vips__istiff_source(VipsSource *source)
 }
 
 gboolean
-vips__istifftiled_source(VipsSource *source)
+vips__istifftiled_source(VipsSource *source, int page, int subifd)
 {
-	return vips__testtiff_source(source, TIFFIsTiled);
+	TIFF *tif;
+	guint16 subifd_count;
+	toff_t *subifd_offsets;
+	gboolean tiled;
+
+	vips__tiff_init();
+
+	if (!(tif = vips__tiff_openin_source(source, rtiff_handler_error,
+			  rtiff_handler_warning, NULL, FALSE))) {
+		vips_error_clear();
+		return FALSE;
+	}
+
+	if (TIFFSetDirectory(tif, page) &&
+		(subifd < 0 ||
+			(TIFFGetField(tif, TIFFTAG_SUBIFD,
+				 &subifd_count, &subifd_offsets) &&
+				subifd < subifd_count &&
+				TIFFSetSubDirectory(tif, subifd_offsets[subifd]))))
+		tiled = TIFFIsTiled(tif);
+	else {
+		vips_error_clear();
+		tiled = FALSE;
+	}
+
+	TIFFClose(tif);
+
+	return tiled;
 }
 
 int
