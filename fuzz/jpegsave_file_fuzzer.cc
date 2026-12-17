@@ -9,6 +9,8 @@ LLVMFuzzerInitialize(int *argc, char ***argv)
 		return -1;
 
 	vips_concurrency_set(1);
+	vips_cache_set_max(0);
+
 	return 0;
 }
 
@@ -42,9 +44,18 @@ test_one_file(const char *name)
 	return 0;
 }
 
+struct VipsErrorClear {
+	~VipsErrorClear()
+	{
+		vips_error_clear();
+	}
+};
+
 extern "C" int
 LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 {
+	VipsErrorClear error_clear;
+
 	char *name;
 
 	if (!(name = vips__temp_name("%s")))

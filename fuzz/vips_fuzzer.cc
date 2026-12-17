@@ -284,9 +284,18 @@ EvalRequiredOutput(VipsObject *object,
 	return nullptr;
 }
 
+struct VipsErrorClear {
+	~VipsErrorClear()
+	{
+		vips_error_clear();
+	}
+};
+
 extern "C" int
 LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 {
+	VipsErrorClear error_clear;
+
 	VipsOperation *operation;
 	VipsOperationFlags op_flags;
 	VipsAccess access;
@@ -464,8 +473,6 @@ LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 		g_unlink(ctx.input_filename);
 		g_free(ctx.input_filename);
 	}
-
-	vips_error_clear();
 
 	return 0;
 }
