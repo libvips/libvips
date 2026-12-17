@@ -63,17 +63,21 @@ class TestConversion:
                 im2 = im.cast(unsigned)
                 assert im2.avg() == 0
 
-        # casting very positive pixels to a signed format should clip to max
-        im = (pyvips.Image.black(1, 1) + max_value["uint"]).cast("uint")
-        assert im.avg() == max_value["uint"]
-        im2 = im.cast("int")
-        assert im2.avg() == max_value["int"]
-        im = (pyvips.Image.black(1, 1) + max_value["ushort"]).cast("ushort")
-        im2 = im.cast("short")
-        assert im2.avg() == max_value["short"]
-        im = (pyvips.Image.black(1, 1) + max_value["uchar"]).cast("uchar")
-        im2 = im.cast("char")
-        assert im2.avg() == max_value["char"]
+        # casting down clips to max of end format
+        for start in ["uint", "int"]:
+            for end in ["uchar", "char"]:
+                im = (pyvips.Image.black(1, 1) + max_value[start]).cast(start)
+                assert im.avg() == max_value[start]
+                im2 = im.cast(end)
+                assert im2.avg() == max_value[end]
+
+        # casting up keeps max of start format
+        for start in ["uchar", "char"]:
+            for end in ["uint", "int"]:
+                im = (pyvips.Image.black(1, 1) + max_value[start]).cast(start)
+                assert im.avg() == max_value[start]
+                im2 = im.cast(end)
+                assert im2.avg() == max_value[start]
 
     def test_band_and(self):
         def band_and(x):
