@@ -154,7 +154,7 @@ typedef struct _Render {
 	/* A shutdown flag. If ->out or ->mask close, we must no longer do
 	 * anything to them until we shut down too.
 	 */
-	gboolean shutdown;
+	gboolean shutdown; // (atomic)
 } Render;
 
 /* Our per-thread state.
@@ -203,7 +203,7 @@ vips__worker_exit(void)
 {
 	Render *render = (Render *) g_private_get(&render_worker_key);
 
-	return render && render->shutdown;
+	return render && g_atomic_int_get(&render->shutdown);
 }
 
 static void
@@ -449,7 +449,7 @@ render_work(VipsThreadState *state, void *a)
 	}
 	g_atomic_int_set(&tile->painted, TRUE);
 
-	if (!render->shutdown &&
+	if (!g_atomic_int_get(&render->shutdown) &&
 		render->notify)
 		render->notify(render->out, &tile->area, render->a);
 
@@ -552,7 +552,7 @@ render_close_cb(VipsImage *image, Render *render)
 	 * must no longer reference ->out or ->mask (for example, invalidating
 	 * them).
 	 */
-	render->shutdown = TRUE;
+	g_atomic_int_set(&render->shutdown, TRUE);
 
 	if (render->private_threadpool) {
 		/* Nudge the bg thread (if any) for this pool.
@@ -1086,7 +1086,7 @@ render_allocate_private(VipsThreadState *state, void *a, gboolean *stop)
 
 	/* The mask or image is closing, we must exit.
 	 */
-	if (render->shutdown) {
+	if (g_atomic_int_get(&render->shutdown)) {
 		g_atomic_int_set(stop, TRUE);
 		return 0;
 	}
