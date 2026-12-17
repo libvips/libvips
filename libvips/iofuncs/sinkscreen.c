@@ -192,7 +192,7 @@ static VipsSemaphore n_render_dirty_sem;
 
 /* Set this to make the bg thread stop and reschedule.
  */
-static gboolean render_reschedule = FALSE;
+static gboolean render_reschedule = FALSE; // (atomic)
 
 /* Set this GPrivate to link a thread back to its Render struct.
  */
@@ -412,7 +412,7 @@ render_allocate(VipsThreadState *state, void *a, gboolean *stop)
 
 	g_mutex_lock(&render->lock);
 
-	if (render_reschedule ||
+	if (g_atomic_int_get(&render_reschedule) ||
 		!(rstate->tile = render_tile_dirty_get(render))) {
 		VIPS_DEBUG_MSG_GREEN("render_allocate: stopping\n");
 		g_atomic_int_set(stop, TRUE);
@@ -473,7 +473,7 @@ vips__render_shutdown(void)
 		GThread *thread;
 
 		thread = render_thread;
-		render_reschedule = TRUE;
+		g_atomic_int_set(&render_reschedule, TRUE);
 		render_kill = TRUE;
 
 		g_mutex_unlock(&render_dirty_lock);
@@ -565,7 +565,7 @@ render_close_cb(VipsImage *image, Render *render)
 		 * make it drop it's ref and think again.
 		 */
 		VIPS_DEBUG_MSG_GREEN("render_close_cb: reschedule\n");
-		render_reschedule = TRUE;
+		g_atomic_int_set(&render_reschedule, TRUE);
 	}
 
 	render_unref(render);
@@ -1041,7 +1041,7 @@ render_thread_main(void *client)
 	while (!render_kill) {
 		VIPS_DEBUG_MSG_GREEN("render_thread_main: threadpool start\n");
 
-		render_reschedule = FALSE;
+		g_atomic_int_set(&render_reschedule, FALSE);
 
 		if ((render = render_dirty_get())) {
 			if (vips_threadpool_run(render->in,
