@@ -1,21 +1,31 @@
-/* Fuzz the vips_sink_screen() API, which is not a VipsOperation.
- *
- * Input format:
- *   Byte 0:      tile width - 1 (1..256)
- *   Byte 1:      tile height - 1 (1..256)
- *   Bytes 2..3:  max tiles (u16 LE; 0: unlimited, otherwise capped at 4096)
- *   Byte 4:      priority (signed 8-bit)
- *   Byte 5:      flags:
- *                  bit 0: enable notify callback
- *                  bit 1: attach mask
- *                  bit 2: evaluate output a second time
- *                  bit 3: evaluate mask (if attached)
- *   Remaining:   encoded image data (images limited to 100x100 and 4 bands)
- */
-
 #include "config.h"
 
+#include <cstring>
 #include <vips/vips.h>
+
+#ifdef __GNUC__
+#define PACK(...) __VA_ARGS__ __attribute__((__packed__))
+#elif defined(_MSC_VER)
+#define PACK(...) __pragma(pack(push, 1)) __VA_ARGS__ __pragma(pack(pop))
+#else
+#define PACK(...) __VA_ARGS__
+#endif
+
+PACK(struct sink_screen_opt {
+	guint8 tile_width;
+	guint8 tile_height;
+	guint16 max_tiles;
+	gint8 priority;
+
+	/* bit 0: enable notify callback
+	 * bit 1: attach mask
+	 * bit 2: evaluate output a second time
+	 * bit 3: evaluate mask (if attached)
+	 */
+	guint8 flags;
+});
+static_assert(sizeof(sink_screen_opt) == 6,
+	"sink_screen_opt must be 6 bytes");
 
 #define MAX_DIM 100
 #define MAX_TILES 4096
@@ -49,22 +59,29 @@ LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 {
 	VipsErrorClear error_clear;
 
-	VipsImage *image;
-	VipsImage *out;
+	VipsImage *image, *out;
 	VipsImage *mask = nullptr;
+	sink_screen_opt opt = {};
+	double d;
 
-	if (size <= 6)
+	if (size < sizeof(sink_screen_opt))
 		return 0;
 
-	size_t input_len = size - 6;
-	guint8 *input_copy = static_cast<guint8 *>(malloc(input_len));
+	/* The tail of `data` is treated as sink_screen configuration
+	 */
+	size -= sizeof(sink_screen_opt);
+	memcpy(&opt, data + size, sizeof(sink_screen_opt));
+
+	/* The remainder of the input is the image.
+	 */
+	guint8 *input_copy = static_cast<guint8 *>(malloc(size));
 	if (!input_copy)
 		return 0;
 
-	memcpy(input_copy, data + 6, input_len);
+	memcpy(input_copy, data, size);
 
 	if (!(image = vips_image_new_from_buffer(
-		input_copy, input_len, "", nullptr))) {
+		input_copy, size, "", nullptr))) {
 		free(input_copy);
 		return 0;
 	}
@@ -79,14 +96,13 @@ LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 		return 0;
 	}
 
-	int tile_width = data[0] + 1;
-	int tile_height = data[1] + 1;
-	int max_tiles = data[2] | (data[3] << 8);
-	max_tiles = max_tiles ? VIPS_MIN(max_tiles, MAX_TILES) : -1;
-	int priority = data[4];
-	if (priority >= 128)
-		priority -= 256;
-	int flags = data[5];
+	int tile_width = opt.tile_width + 1;
+	int tile_height = opt.tile_height + 1;
+	int max_tiles = opt.max_tiles
+		? VIPS_MIN(GUINT16_FROM_LE(opt.max_tiles), MAX_TILES)
+		: -1;
+	int priority = opt.priority;
+	int flags = opt.flags;
 
 	out = vips_image_new();
 	if (flags & 2)
@@ -95,8 +111,6 @@ LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 	if (!vips_sink_screen(image, out, mask,
 			tile_width, tile_height, max_tiles, priority,
 			(flags & 1) ? notify : nullptr, nullptr)) {
-		double d;
-
 		vips_min(out, &d, nullptr);
 
 		if (flags & 4)
