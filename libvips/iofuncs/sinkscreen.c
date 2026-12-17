@@ -794,7 +794,7 @@ tile_queue(Tile *tile, VipsRegion *reg)
 static void
 tile_test_clean_ticks(VipsRect *key, Tile *value, Tile **best)
 {
-	if (value->painted)
+	if (g_atomic_int_get(&value->painted))
 		if (!*best || value->ticks < (*best)->ticks)
 			*best = value;
 }
