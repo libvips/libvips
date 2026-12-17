@@ -143,7 +143,7 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 \
 		g_assert(sizeof(ITYPE) >= sizeof(OTYPE)); \
 \
-		for (x = 0; x < sz; x++) \
+		for (int x = 0; x < sz; x++) \
 			q[x] = p[x] >> n; \
 	}
 
@@ -158,7 +158,7 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 \
 		g_assert(sizeof(ITYPE) <= sizeof(OTYPE)); \
 \
-		for (x = 0; x < sz; x++) \
+		for (int x = 0; x < sz; x++) \
 			q[x] = (p[x] << n) | (((p[x] & 1) << n) - (p[x] & 1)); \
 	}
 
@@ -170,22 +170,23 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 \
 		g_assert(sizeof(ITYPE) <= sizeof(OTYPE)); \
 \
-		for (x = 0; x < sz; x++) \
+		for (int x = 0; x < sz; x++) \
 			q[x] = VIPS_LSHIFT_INT(p[x], n) | \
 				(((p[x] & 1) << n) - (p[x] & 1)); \
 	}
 
-/* Cast int types to an int type. We need to pass in the type of the
- * intermediate value, either int or int64, or we'll have problems with uint
- * sources turning -ve.
+/* Cast int types to an int type.
+ *
+ * We have to cast up to gint64 (can represent any input value) then cast down
+ * to the output so we can clip the range correctly
  */
-#define CAST_INT_INT(ITYPE, OTYPE, TEMP, CAST) \
+#define CAST_INT_INT(ITYPE, OTYPE, CAST) \
 	{ \
 		ITYPE *restrict p = (ITYPE *) in; \
 		OTYPE *restrict q = (OTYPE *) out; \
 \
-		for (x = 0; x < sz; x++) { \
-			TEMP t = (TEMP) p[x]; \
+		for (int x = 0; x < sz; x++) { \
+			gint64 t = (gint64) p[x]; \
 \
 			q[x] = CAST(t); \
 		} \
@@ -193,7 +194,7 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 
 /* Int to int handling.
  */
-#define INT_INT(ITYPE, OTYPE, TEMP, CAST) \
+#define INT_INT(ITYPE, OTYPE, CAST) \
 	{ \
 		if (cast->shift && \
 			sizeof(ITYPE) > sizeof(OTYPE)) { \
@@ -203,13 +204,13 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 			SHIFT_LEFT(ITYPE, OTYPE); \
 		} \
 		else { \
-			CAST_INT_INT(ITYPE, OTYPE, TEMP, CAST); \
+			CAST_INT_INT(ITYPE, OTYPE, CAST); \
 		} \
 	}
 
 /* Int to int handling for signed int types.
  */
-#define INT_INT_SIGNED(ITYPE, OTYPE, TEMP, CAST) \
+#define INT_INT_SIGNED(ITYPE, OTYPE, CAST) \
 	{ \
 		if (cast->shift && \
 			sizeof(ITYPE) > sizeof(OTYPE)) { \
@@ -219,7 +220,7 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 			SHIFT_LEFT_SIGNED(ITYPE, OTYPE); \
 		} \
 		else { \
-			CAST_INT_INT(ITYPE, OTYPE, TEMP, CAST); \
+			CAST_INT_INT(ITYPE, OTYPE, CAST); \
 		} \
 	}
 
@@ -228,12 +229,12 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
  * We need to do the range clip as double or we'll get errors for int max,
  * since that can't be represented as a 32-bit float.
  */
-#define CAST_FLOAT_INT(ITYPE, OTYPE, TEMP, CAST) \
+#define CAST_FLOAT_INT(ITYPE, OTYPE, CAST) \
 	{ \
 		ITYPE *restrict p = (ITYPE *) in; \
 		OTYPE *restrict q = (OTYPE *) out; \
 \
-		for (x = 0; x < sz; x++) \
+		for (int x = 0; x < sz; x++) \
 			q[x] = CAST((double) p[x]); \
 	}
 
@@ -242,12 +243,12 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
  * We need to do the range clip as double or we'll get errors for int max,
  * since that can't be represented as a 32-bit float.
  */
-#define CAST_COMPLEX_INT(ITYPE, OTYPE, TEMP, CAST) \
+#define CAST_COMPLEX_INT(ITYPE, OTYPE, CAST) \
 	{ \
 		ITYPE *restrict p = (ITYPE *) in; \
 		OTYPE *restrict q = (OTYPE *) out; \
 \
-		for (x = 0; x < sz; x++) { \
+		for (int x = 0; x < sz; x++) { \
 			q[x] = CAST((double) p[0]); \
 			p += 2; \
 		} \
@@ -260,7 +261,7 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 		ITYPE *restrict p = (ITYPE *) in; \
 		OTYPE *restrict q = (OTYPE *) out; \
 \
-		for (x = 0; x < sz; x++) \
+		for (int x = 0; x < sz; x++) \
 			q[x] = p[x]; \
 	}
 
@@ -271,7 +272,7 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 		ITYPE *restrict p = (ITYPE *) in; \
 		OTYPE *restrict q = (OTYPE *) out; \
 \
-		for (x = 0; x < sz; x++) { \
+		for (int x = 0; x < sz; x++) { \
 			q[x] = p[0]; \
 			p += 2; \
 		} \
@@ -284,7 +285,7 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 		ITYPE *restrict p = (ITYPE *) in; \
 		OTYPE *restrict q = (OTYPE *) out; \
 \
-		for (x = 0; x < sz; x++) { \
+		for (int x = 0; x < sz; x++) { \
 			q[0] = p[x]; \
 			q[1] = 0.0; \
 			q += 2; \
@@ -298,7 +299,7 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 		ITYPE *restrict p = (ITYPE *) in; \
 		OTYPE *restrict q = (OTYPE *) out; \
 \
-		for (x = 0; x < sz; x++) { \
+		for (int x = 0; x < sz; x++) { \
 			q[0] = p[0]; \
 			q[1] = p[1]; \
 			p += 2; \
@@ -310,27 +311,27 @@ G_DEFINE_TYPE(VipsCast, vips_cast, VIPS_TYPE_CONVERSION);
 	{ \
 		switch (conversion->out->BandFmt) { \
 		case VIPS_FORMAT_UCHAR: \
-			INT(ITYPE, unsigned char, int, CAST_UCHAR); \
+			INT(ITYPE, unsigned char, CAST_UCHAR); \
 			break; \
 \
 		case VIPS_FORMAT_CHAR: \
-			INT(ITYPE, signed char, int, CAST_CHAR); \
+			INT(ITYPE, signed char, CAST_CHAR); \
 			break; \
 \
 		case VIPS_FORMAT_USHORT: \
-			INT(ITYPE, unsigned short, int, CAST_USHORT); \
+			INT(ITYPE, unsigned short, CAST_USHORT); \
 			break; \
 \
 		case VIPS_FORMAT_SHORT: \
-			INT(ITYPE, signed short, int, CAST_SHORT); \
+			INT(ITYPE, signed short, CAST_SHORT); \
 			break; \
 \
 		case VIPS_FORMAT_UINT: \
-			INT(ITYPE, unsigned int, gint64, CAST_UINT); \
+			INT(ITYPE, unsigned int, CAST_UINT); \
 			break; \
 \
 		case VIPS_FORMAT_INT: \
-			INT(ITYPE, signed int, gint64, CAST_INT); \
+			INT(ITYPE, signed int, CAST_INT); \
 			break; \
 \
 		case VIPS_FORMAT_FLOAT: \
@@ -364,14 +365,12 @@ vips_cast_gen(VipsRegion *out_region,
 	VipsRect *r = &out_region->valid;
 	int sz = VIPS_REGION_N_ELEMENTS(out_region);
 
-	int x, y;
-
 	if (vips_region_prepare(ir, r))
 		return -1;
 
 	VIPS_GATE_START("vips_cast_gen: work");
 
-	for (y = 0; y < r->height; y++) {
+	for (int y = 0; y < r->height; y++) {
 		VipsPel *in = VIPS_REGION_ADDR(ir, r->left, r->top + y);
 		VipsPel *out = VIPS_REGION_ADDR(out_region, r->left, r->top + y);
 
