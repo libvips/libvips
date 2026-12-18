@@ -655,6 +655,36 @@ class TestConversion:
                 expected = grey[0:3] * (1 - alpha / mx)
                 assert (colour[0:3] - expected).abs().max() < 2
 
+    def test_composite_transparent_over(self):
+        # a fully transparent overlay must leave integer pixels unchanged,
+        # so unpremultiply has to round, not truncate
+        xy = pyvips.Image.xyz(256, 255)
+        colour = xy[0]
+        alpha = xy[1] + 1
+
+        for fmt, scale, interpretations in [
+                ("uchar", 1, ["b-w", "srgb"]),
+                ("ushort", 257, ["grey16", "rgb16"])]:
+            for interpretation in interpretations:
+                n = 1 if interpretation in ["b-w", "grey16"] else 3
+                base = (colour.bandjoin([colour] * (n - 1) + [alpha]) *
+                        scale).cast(fmt).copy(interpretation=interpretation)
+                overlay = pyvips.Image.black(base.width, base.height,
+                                             bands=n + 1) \
+                    .cast(fmt).copy(interpretation=interpretation)
+
+                comp = base.composite(overlay, "over")
+                assert comp.format == fmt
+                assert (comp - base).abs().max() == 0
+
+        # float must not be rounded on the scalar path either
+        base = (pyvips.Image.black(1, 1) + 12.3).bandjoin(128) \
+            .cast("float").copy(interpretation="b-w")
+        overlay = pyvips.Image.black(1, 1, bands=2) \
+            .cast("float").copy(interpretation="b-w")
+        comp = base.composite(overlay, "over")
+        assert_almost_equal_objects(comp(0, 0), [12.3, 128.0], threshold=0.01)
+
     def test_unpremultiply(self):
         for fmt in unsigned_formats + [pyvips.BandFormat.SHORT,
                                        pyvips.BandFormat.INT] + float_formats:

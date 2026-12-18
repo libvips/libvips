@@ -57,6 +57,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <cmath>
+#include <type_traits>
 
 #if defined(HAVE__ALIGNED_MALLOC) || defined(HAVE_MEMALIGN)
 #include <malloc.h>
@@ -1198,6 +1199,12 @@ vips_combine_pixels(VipsCompositeSequence *seq, VipsPel *q)
 			v = VIPS_CLIP(min_T, v, max_T);
 		}
 
+		/* Round to nearest for integer output, or unpremultiplying
+		 * can make values like 2.9999999999999996 truncate to 2.
+		 */
+		if (std::is_integral<T>::value)
+			v += v >= 0 ? 0.5 : -0.5;
+
 		tq[b] = v;
 	}
 }
@@ -1267,6 +1274,12 @@ vips_combine_pixels3(VipsCompositeSequence *seq, VipsPel *q)
 
 		B = VIPS_CLIP(low, B, high);
 	}
+
+	/* Round to nearest for integer output. Only instantiated for unsigned
+	 * integer types, so after the clip adding 0.5 and truncating suffices.
+	 */
+	if (std::is_integral<T>::value)
+		B += 0.5f;
 
 	tq[0] = B[0];
 	tq[1] = B[1];
