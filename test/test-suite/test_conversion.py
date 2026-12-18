@@ -689,7 +689,7 @@ class TestConversion:
             assert result.format == fmt
             assert (result - base).abs().max() == 0, f"{fmt} {interpretation}"
 
-        # signed integers must round away from zero for negative values too
+        # signed integers must round to nearest for negative values too
         signed_base = ((colour - 128)
                        .bandjoin(alpha)
                        .cast("short")
