@@ -322,13 +322,9 @@ vips_scRGB2CICP_transfer(VipsCICPTransferCharacteristics transfer, double L)
 		return L;
 
 	case VIPS_CICP_TRANSFER_LOG_100:
-		/* V = 1.0 + Log10(Lc) / 2 for Lc >= 0.01, else 0.
-		 */
 		return 1.0 + log10(L) / 2.0;
 
 	case VIPS_CICP_TRANSFER_LOG_100_SQRT10:
-		/* V = 1.0 + Log10(Lc) / 2.5 for Lc >= Sqrt(10)/1000, else 0.
-		 */
 		return 1.0 + log10(L) / 2.5;
 
 	case VIPS_CICP_TRANSFER_IEC61966:
