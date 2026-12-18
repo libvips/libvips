@@ -57,6 +57,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <cmath>
+#include <type_traits>
 
 #if defined(HAVE__ALIGNED_MALLOC) || defined(HAVE_MEMALIGN)
 #include <malloc.h>
@@ -1193,6 +1194,10 @@ vips_combine_pixels(VipsCompositeSequence *seq, VipsPel *q)
 		double v;
 
 		v = B[b] * composite->max_band[b];
+		
+		if (std::is_integral<T>::value)
+			v += v >= 0 ? 0.5 : -0.5;
+
 		if (min_T != 0 ||
 			max_T != 0) {
 			v = VIPS_CLIP(min_T, v, max_T);
@@ -1260,6 +1265,10 @@ vips_combine_pixels3(VipsCompositeSequence *seq, VipsPel *q)
 	/* Write back as a full range pixel, clipping to range.
 	 */
 	B *= seq->max_band_vec;
+
+	if (std::is_integral<T>::value)
+		B = B >= 0 ? B + 0.5f : B - 0.5f;
+
 	if (min_T != 0 ||
 		max_T != 0) {
 		float low = min_T;
