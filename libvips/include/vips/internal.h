@@ -429,6 +429,7 @@ gboolean vips__image_is_uhdr(VipsImage *image);
  */
 VIPS_API
 int vips__image_is_cicp(VipsImage *image);
+int vips__image_has_usable_cicp(VipsImage *image);
 VIPS_API
 gboolean vips__image_is_cicp_hdr(VipsImage *image);
 VIPS_API

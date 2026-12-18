@@ -830,7 +830,7 @@ vips_thumbnail_build(VipsObject *object)
 
 	/* We can transform with CICP.
 	 */
-	gboolean can_cicp = vips__image_is_cicp(in);
+	gboolean can_cicp = vips__image_has_usable_cicp(in);
 
 	/* We have an input profile.
 	 */

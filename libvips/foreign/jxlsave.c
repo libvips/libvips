@@ -698,8 +698,7 @@ vips_foreign_save_jxl_set_header(VipsForeignSaveJxl *jxl, VipsImage *in)
 	 * over ICC since pre-V4 ICC profiles cannot describe these transfer
 	 * functions. For SDR, ICC takes priority as it may be more precise.
 	 */
-	if (vips__image_is_cicp(in) &&
-		vips__image_is_cicp_hdr(in) &&
+	if (vips__image_is_cicp_hdr(in) &&
 		vips_foreign_save_jxl_cicp_to_jxl(in, &jxl->color_encoding)) {
 #ifdef DEBUG
 		printf("setting HDR CICP colourspace\n");

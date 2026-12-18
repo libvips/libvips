@@ -167,6 +167,27 @@ vips__image_is_cicp_hdr(VipsImage *image)
 	return FALSE;
 }
 
+/* Check if the image has a usable CICP record
+ */
+gboolean
+vips__image_has_usable_cicp(VipsImage *image)
+{
+	if (vips__image_is_cicp(image)) {
+		int cicp_primaries;
+		int cicp_transfer;
+		int cicp_matrix;
+		int cicp_range;
+		if (vips__image_get_cicp(image,
+			&cicp_primaries, &cicp_transfer, &cicp_matrix, &cicp_range))
+			return FALSE;
+
+		return cicp_primaries != VIPS_CICP_COLOUR_PRIMARIES_UNSPECIFIED ||
+			cicp_transfer != VIPS_CICP_TRANSFER_UNSPECIFIED;
+	}
+
+	return FALSE;
+}
+
 void
 vips__image_remove_cicp(VipsImage *image)
 {
