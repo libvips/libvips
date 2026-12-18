@@ -421,11 +421,16 @@ vips_scRGB2CICP_build(VipsObject *object)
 			&cicp_primaries, &cicp_transfer, &cicp_matrix, &cicp_range))
 			return -1;
 
-		if (!vips_object_argument_isset(object, "colour_primaries"))
+		if (!vips_object_argument_isset(object, "colour_primaries") &&
+			cicp_primaries != VIPS_CICP_COLOUR_PRIMARIES_UNSPECIFIED)
 			cicp->colour_primaries = cicp_primaries;
-		if (!vips_object_argument_isset(object, "transfer_characteristics"))
+
+		if (!vips_object_argument_isset(object, "transfer_characteristics") &&
+			cicp_transfer != VIPS_CICP_TRANSFER_UNSPECIFIED)
 			cicp->transfer_characteristics = cicp_transfer;
-		if (!vips_object_argument_isset(object, "matrix_coefficients"))
+
+		if (!vips_object_argument_isset(object, "matrix_coefficients") &&
+			cicp_matrix != VIPS_CICP_MATRIX_UNSPECIFIED)
 			cicp->matrix_coefficients = cicp_matrix;
 	}
 

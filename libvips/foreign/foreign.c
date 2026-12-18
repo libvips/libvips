@@ -1449,7 +1449,6 @@ vips_foreign_apply_saveable(VipsImage *in, VipsImage **ready,
 	if ((saveable & VIPS_FOREIGN_SAVEABLE_CICP) &&
 		vips__image_is_uhdr(in) &&
 		in->Type == VIPS_INTERPRETATION_sRGB) {
-
 		if (vips_UHDR2scRGB(in, &out, NULL)) {
 			g_object_unref(in);
 			return -1;
