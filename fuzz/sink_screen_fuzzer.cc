@@ -31,6 +31,12 @@ static_assert(sizeof(sink_screen_opt) == 6,
 #define MAX_TILES 4096
 
 static void
+render_done(VipsImage *image, VipsSemaphore *semaphore)
+{
+	vips_semaphore_up(semaphore);
+}
+
+static void
 notify(VipsImage *image, VipsRect *rect, void *a)
 {
 }
@@ -60,6 +66,7 @@ LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 	VipsErrorClear error_clear;
 
 	VipsImage *image, *out;
+	VipsSemaphore semaphore;
 	VipsImage *mask = nullptr;
 	sink_screen_opt opt = {};
 	double d;
@@ -72,22 +79,10 @@ LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 	size -= sizeof(sink_screen_opt);
 	memcpy(&opt, data + size, sizeof(sink_screen_opt));
 
-	/* The remainder of the input is the image.
+	/* Remainder of input is the image
 	 */
-	guint8 *input_copy = static_cast<guint8 *>(malloc(size));
-	if (!input_copy)
+	if (!(image = vips_image_new_from_buffer(data, size, "", nullptr)))
 		return 0;
-
-	memcpy(input_copy, data, size);
-
-	if (!(image = vips_image_new_from_buffer(
-		input_copy, size, "", nullptr))) {
-		free(input_copy);
-		return 0;
-	}
-
-	g_signal_connect(image, "postclose",
-		G_CALLBACK(vips_image_free_buffer), input_copy);
 
 	if (image->Xsize > MAX_DIM ||
 		image->Ysize > MAX_DIM ||
@@ -105,6 +100,13 @@ LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 	int flags = opt.flags;
 
 	out = vips_image_new();
+	if (flags & 1) {
+		vips_semaphore_init(&semaphore, 0, const_cast<char *>("done"));
+
+		g_signal_connect(image, "postclose",
+			G_CALLBACK(render_done), &semaphore);
+	}
+
 	if (flags & 2)
 		mask = vips_image_new();
 
@@ -127,6 +129,11 @@ LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 		g_object_unref(mask);
 	g_object_unref(out);
 	g_object_unref(image);
+
+	if (flags & 1) {
+		vips_semaphore_down(&semaphore);
+		vips_semaphore_destroy(&semaphore);
+	}
 
 	return 0;
 }
