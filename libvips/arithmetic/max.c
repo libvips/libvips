@@ -311,18 +311,17 @@ vips_max_stop(VipsStatistic *statistic, void *seq)
 \
 		for (i = 0; i < sz && values->n < values->size; i++) \
 			vips_values_add(values, p[i], x + i / bands, y); \
-		m = values->value[0]; \
 \
-		for (; i < sz; i++) { \
+		m = values->value[0]; \
+		for (; i < sz; i++) \
 			if (p[i] > m) { \
 				vips_values_add(values, p[i], x + i / bands, y); \
 				m = values->value[0]; \
-\
-				if (m >= UPPER) { \
-					g_atomic_int_set(stop, TRUE); \
-					break; \
-				} \
 			} \
+		if (m >= UPPER && \
+			values->n == values->size) { \
+			g_atomic_int_set(stop, TRUE); \
+			break; \
 		} \
 	}
 
