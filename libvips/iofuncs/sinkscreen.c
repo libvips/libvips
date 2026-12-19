@@ -87,7 +87,7 @@ typedef struct {
 	/* The tile contains calculated pixels. Though the region may have been
 	 * invalidated behind our backs: we have to check that too.
 	 */
-	gboolean painted;
+	gboolean painted; // (atomic)
 
 	/* The tile is on the dirty list. This saves us having to search the
 	 * dirty list all the time.
@@ -154,7 +154,7 @@ typedef struct _Render {
 	/* A shutdown flag. If ->out or ->mask close, we must no longer do
 	 * anything to them until we shut down too.
 	 */
-	gboolean shutdown;
+	gboolean shutdown; // (atomic)
 } Render;
 
 /* Our per-thread state.
@@ -192,7 +192,7 @@ static VipsSemaphore n_render_dirty_sem;
 
 /* Set this to make the bg thread stop and reschedule.
  */
-static gboolean render_reschedule = FALSE;
+static gboolean render_reschedule = FALSE; // (atomic)
 
 /* Set this GPrivate to link a thread back to its Render struct.
  */
@@ -203,7 +203,7 @@ vips__worker_exit(void)
 {
 	Render *render = (Render *) g_private_get(&render_worker_key);
 
-	return render && render->shutdown;
+	return render && g_atomic_int_get(&render->shutdown);
 }
 
 static void
@@ -381,7 +381,7 @@ tile_dirty_set(Tile *tile)
 		g_assert(!g_slist_find(render->dirty, tile));
 		render->dirty = g_slist_prepend(render->dirty, tile);
 		tile->dirty = TRUE;
-		tile->painted = FALSE;
+		g_atomic_int_set(&tile->painted, FALSE);
 	}
 	else
 		g_assert(g_slist_find(render->dirty, tile));
@@ -414,7 +414,7 @@ render_allocate(VipsThreadState *state, void *a, gboolean *stop)
 
 	g_mutex_lock(&render->lock);
 
-	if (render_reschedule ||
+	if (g_atomic_int_get(&render_reschedule) ||
 		!(tile = render_tile_dirty_get(render))) {
 		VIPS_DEBUG_MSG_GREEN("render_allocate: stopping\n");
 		g_atomic_int_set(stop, TRUE);
@@ -452,9 +452,9 @@ render_work(VipsThreadState *state, void *a)
 		g_private_set(&render_worker_key, NULL);
 		return -1;
 	}
-	tile->painted = TRUE;
+	g_atomic_int_set(&tile->painted, TRUE);
 
-	if (!render->shutdown &&
+	if (!g_atomic_int_get(&render->shutdown) &&
 		render->notify)
 		render->notify(render->out, &tile->area, render->a);
 
@@ -478,7 +478,7 @@ vips__render_shutdown(void)
 		GThread *thread;
 
 		thread = render_thread;
-		render_reschedule = TRUE;
+		g_atomic_int_set(&render_reschedule, TRUE);
 		render_kill = TRUE;
 
 		g_mutex_unlock(&render_dirty_lock);
@@ -506,7 +506,7 @@ render_dirty_put(Render *render)
 		// set our private renderer going
 		vips_semaphore_up(&render->dirty_sem);
 	else {
-		// add to the worklist for thwe global renderer
+		// add to the worklist for the global renderer
 		g_mutex_lock(&render_dirty_lock);
 
 		if (render->dirty) {
@@ -557,7 +557,7 @@ render_close_cb(VipsImage *image, Render *render)
 	 * must no longer reference ->out or ->mask (for example, invalidating
 	 * them).
 	 */
-	render->shutdown = TRUE;
+	g_atomic_int_set(&render->shutdown, TRUE);
 
 	if (render->private_threadpool) {
 		/* Nudge the bg thread (if any) for this pool.
@@ -570,7 +570,7 @@ render_close_cb(VipsImage *image, Render *render)
 		 * make it drop it's ref and think again.
 		 */
 		VIPS_DEBUG_MSG_GREEN("render_close_cb: reschedule\n");
-		render_reschedule = TRUE;
+		g_atomic_int_set(&render_reschedule, TRUE);
 	}
 
 	render_unref(render);
@@ -705,7 +705,7 @@ render_tile_add(Tile *tile, VipsRect *area)
 	g_assert(!render_tile_lookup(render, area));
 
 	tile->area = *area;
-	tile->painted = FALSE;
+	g_atomic_int_set(&tile->painted, FALSE);
 
 	/* Ignore buffer allocate errors, there's not much we could do with
 	 * them.
@@ -756,7 +756,7 @@ tile_queue(Tile *tile, VipsRegion *reg)
 	VIPS_DEBUG_MSG("tile_queue: adding tile %p %dx%d to dirty\n",
 		tile, tile->area.left, tile->area.top);
 
-	tile->painted = FALSE;
+	g_atomic_int_set(&tile->painted, FALSE);
 	tile_touch(tile);
 
 	if (render->notify) {
@@ -787,14 +787,14 @@ tile_queue(Tile *tile, VipsRegion *reg)
 
 		g_mutex_lock(&render->lock);
 
-		tile->painted = TRUE;
+		g_atomic_int_set(&tile->painted, TRUE);
 	}
 }
 
 static void
 tile_test_clean_ticks(VipsRect *key, Tile *value, Tile **best)
 {
-	if (value->painted)
+	if (g_atomic_int_get(&value->painted))
 		if (!*best || value->ticks < (*best)->ticks)
 			*best = value;
 }
@@ -880,7 +880,7 @@ tile_copy(Tile *tile, VipsRegion *to)
 	/* If the tile is painted, copy over the pixels. Otherwise, fill with
 	 * zero.
 	 */
-	if (tile->painted && !tile->region->invalid) {
+	if (g_atomic_int_get(&tile->painted) && !tile->region->invalid) {
 		int len = VIPS_IMAGE_SIZEOF_PEL(to->im) * ovlap.width;
 
 		int y;
@@ -989,7 +989,7 @@ mask_fill(VipsRegion *out, void *seq, void *a, void *b, gboolean *stop)
 
 			tile = render_tile_lookup(render, &area);
 			value = (tile &&
-						tile->painted &&
+						g_atomic_int_get(&tile->painted) &&
 						!tile->region->invalid)
 				? 255
 				: 0;
@@ -1046,7 +1046,7 @@ render_thread_main(void *client)
 	while (!render_kill) {
 		VIPS_DEBUG_MSG_GREEN("render_thread_main: threadpool start\n");
 
-		render_reschedule = FALSE;
+		g_atomic_int_set(&render_reschedule, FALSE);
 
 		if ((render = render_dirty_get())) {
 			if (vips_threadpool_run(render->in,
@@ -1060,9 +1060,13 @@ render_thread_main(void *client)
 
 			VIPS_DEBUG_MSG_GREEN("render_thread_main: threadpool return\n");
 
+			g_mutex_lock(&render->lock);
+
 			/* Add back to the jobs list, if we need to.
 			 */
 			render_dirty_put(render);
+
+			g_mutex_unlock(&render->lock);
 
 			/* _get() does a ref to make sure we keep the render
 			 * alive during processing ... unref before we loop.
@@ -1091,18 +1095,29 @@ render_allocate_private(VipsThreadState *state, void *a, gboolean *stop)
 
 	/* The mask or image is closing, we must exit.
 	 */
-	if (render->shutdown) {
+	if (g_atomic_int_get(&render->shutdown)) {
 		g_atomic_int_set(stop, TRUE);
 		rstate->tile = NULL;
 		return 0;
 	}
 
+	Tile *tile;
+
+	g_mutex_lock(&render->lock);
+
 	/* Get the dirty tile, if any.
 	 */
-	g_mutex_lock(&render->lock);
-	rstate->tile = render_tile_dirty_get(render);
-	VIPS_DEBUG_MSG_AMBER("render_allocate_private: allocated tile %p\n",
-		rstate->tile);
+	if (!(tile = render_tile_dirty_get(render))) {
+		VIPS_DEBUG_MSG_GREEN("render_allocate_private: stopping\n");
+		g_atomic_int_set(stop, TRUE);
+		rstate->tile = NULL;
+	}
+	else {
+		rstate->tile = tile;
+		VIPS_DEBUG_MSG_AMBER("render_allocate_private: allocated tile %p\n",
+			rstate->tile);
+	}
+
 	g_mutex_unlock(&render->lock);
 
 	return 0;
