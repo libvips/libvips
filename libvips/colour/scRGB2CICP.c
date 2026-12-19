@@ -436,7 +436,7 @@ vips_scRGB2CICP_lookup(const VipsscRGB2CICPSegment *lut, float L)
 
 	memcpy(&bits, &L, sizeof(bits));
 
-	if (!(L > 0.0f) ||
+	if (L <= 0.0 ||
 		bits < POWER_OF_TWO_BITS(LOWEST_STOP))
 		return lut[0].start;
 	if (bits >= POWER_OF_TWO_BITS(HIGHEST_STOP))
