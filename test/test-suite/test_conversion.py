@@ -655,6 +655,63 @@ class TestConversion:
                 expected = grey[0:3] * (1 - alpha / mx)
                 assert (colour[0:3] - expected).abs().max() < 2
 
+    def test_composite_transparent_over(self):
+        # a fully transparent overlay must leave non-transparent integer pixels unchanged
+        xy = pyvips.Image.xyz(256, 255)
+        colour = xy[0]      # 0..255
+        alpha = xy[1] + 1   # 1..255
+
+        def transparent_like(im):
+            return (pyvips.Image.black(im.width, im.height, bands=im.bands)
+                    .cast(im.format)
+                    .copy(interpretation=im.interpretation))
+
+        # 1 colour band exercises the scalar path (vips_combine_pixels);
+        # 3 colour bands exercise the vector path (vips_combine_pixels3).
+        # ushort is sampled across 0..65535 in steps of 257 (65535 // 255).
+        cases = [
+            ("uchar", "b-w", 1),
+            ("uchar", "srgb", 3),
+            ("ushort", "grey16", 1),
+            ("ushort", "rgb16", 3),
+        ]
+        for fmt, interpretation, colour_bands in cases:
+            scale = max_value[fmt] // 255
+            c = colour * scale
+            a = alpha * scale
+            bands = [c] * colour_bands + [a]
+            base = (bands[0]
+                    .bandjoin(bands[1:])
+                    .cast(fmt)
+                    .copy(interpretation=interpretation))
+
+            result = base.composite(transparent_like(base), "over")
+            assert result.format == fmt
+            assert (result - base).abs().max() == 0, f"{fmt} {interpretation}"
+
+        # signed integers must round to nearest for negative values too
+        signed_base = ((colour - 128)
+                       .bandjoin(alpha)
+                       .cast("short")
+                       .copy(interpretation="b-w"))
+        signed_result = signed_base.composite(transparent_like(signed_base),
+                                              "over")
+        assert signed_result.format == "short"
+        assert (signed_result - signed_base).abs().max() == 0
+
+        # floating-point output must stay unrounded on scalar and vector paths
+        for interpretation, colour_bands in [("b-w", 1), ("srgb", 3)]:
+            base = ((pyvips.Image.black(1, 1, bands=colour_bands) + 12.3)
+                    .bandjoin(128.0)
+                    .cast("float")
+                    .copy(interpretation=interpretation))
+
+            result = base.composite(transparent_like(base), "over")
+            assert result.format == "float"
+            expected = [12.3] * colour_bands + [128.0]
+            assert_almost_equal_objects(result(0, 0), expected, threshold=0.01,
+                                        msg=f"float {interpretation}")
+
     def test_unpremultiply(self):
         for fmt in unsigned_formats + [pyvips.BandFormat.SHORT,
                                        pyvips.BandFormat.INT] + float_formats:
