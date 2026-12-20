@@ -554,19 +554,6 @@ read_header(Read *read, VipsImage *out)
 		}
 	}
 
-	/* The canvas is always RGBA, we drop alpha to RGB on output if we
-	 * can.
-	 */
-	read->frame = vips_image_new_memory();
-	vips_image_init_fields(read->frame,
-		read->frame_width, read->frame_height, 4,
-		VIPS_FORMAT_UCHAR, VIPS_CODING_NONE,
-		VIPS_INTERPRETATION_sRGB,
-		1.0, 1.0);
-	if (vips_image_pipelinev(read->frame, VIPS_DEMAND_STYLE_THINSTRIP, NULL) ||
-		vips_image_write_prepare(read->frame))
-		return -1;
-
 	vips_image_init_fields(out,
 		read->width, read->height,
 		read->alpha ? 4 : 3,
@@ -774,6 +761,20 @@ read_image(Read *read, VipsImage *out)
 	 */
 	t[0] = vips_image_new();
 	if (read_header(read, t[0]))
+		return -1;
+
+	/* The canvas is always RGBA, we drop alpha to RGB on output if we
+	 * can. Defer allocation until pixel decode so header-only loads
+	 * do not allocate an unused frame.
+	 */
+	read->frame = vips_image_new_memory();
+	vips_image_init_fields(read->frame,
+		read->frame_width, read->frame_height, 4,
+		VIPS_FORMAT_UCHAR, VIPS_CODING_NONE,
+		VIPS_INTERPRETATION_sRGB,
+		1.0, 1.0);
+	if (vips_image_pipelinev(read->frame, VIPS_DEMAND_STYLE_THINSTRIP, NULL) ||
+		vips_image_write_prepare(read->frame))
 		return -1;
 
 	if (vips_image_generate(t[0], NULL, read_webp_generate, NULL, read, NULL) ||
