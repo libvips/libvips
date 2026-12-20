@@ -1304,6 +1304,19 @@ class TestForeign:
         assert im.extract_area(3, 0, 1, im.height).avg() > 80.0
 
     @skip_if_no("magickload")
+    @skip_if_no("tiffsave")
+    def test_magickload_float(self):
+        im = pyvips.Image.new_from_file(JPEG_FILE).colourspace("scrgb")
+        filename = temp_filename(self.tempdir, ".tif")
+        im.tiffsave(filename)
+
+        im2 = pyvips.Image.magickload(filename)
+
+        assert im2.format == pyvips.BandFormat.FLOAT
+        assert im2.interpretation == pyvips.Interpretation.SCRGB
+        assert abs(im.avg() - im2.avg()) < 0.01
+
+    @skip_if_no("magickload")
     def test_magickload(self):
         def bmp_valid(im):
             a = im(100, 100)
