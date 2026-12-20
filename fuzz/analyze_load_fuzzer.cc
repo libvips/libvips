@@ -1,29 +1,3 @@
-/* Fuzz the Analyze 7.5 loader (analyzeload).
- *
- * The Analyze loader needs a header/data file pair: generate_filenames()
- * (analyze2vips.c) derives "<base>.hdr" and "<base>.img" from the load
- * filename, so buffer-loading fuzzers can never provide the data sibling
- * and the parser sat at 30/221 lines covered (2026-11-12 report). The
- * header is a fixed 348-byte big-endian struct whose fields drive the
- * image geometry (dim[0] selects 2..7 dimensions, height is the product
- * of dim[2..dim[0]]), pixel format (datatype 2/4/8/16/32/64/128) and
- * per-field metadata attachment.
- *
- * This harness splits the fuzz input into a 348-byte header and an image
- * payload, materialises them as the <base>.hdr / <base>.img pair, and
- * loads with vips_analyzeload(). A path-style byte picks whether the load
- * filename carries the .hdr suffix, no suffix, or the .img suffix.
- * Evaluation is size-bounded so huge declared dims cannot OOM the
- * harness: the header parse and metadata attachment always run, pixel
- * generation only for sane geometry.
- *
- * Input format:
- *   byte 0      path style (0: "<base>.hdr", 1: "<base>", 2: "<base>.img")
- *   byte 1      flags (bit 0: also load via vips_image_new_from_file())
- *   bytes 2..   input; first 348 bytes become the header, remainder the
- *               image data file
- */
-
 #include "config.h"
 
 #include <glib/gstdio.h>
@@ -112,7 +86,6 @@ LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 		eval_bounded(image);
 
 	if ((flags & 1) && !image) {
-		/* Also exercise the content-sniffing dispatch path. */
 		if ((image = vips_image_new_from_file(load_path,
 				  "access", VIPS_ACCESS_RANDOM, nullptr)))
 			eval_bounded(image);
