@@ -19,12 +19,15 @@ fuzz_progs = [
     'thumbnail_fuzzer',
     'smartcrop_fuzzer',
     'mosaic_fuzzer',
-    'analyze_load_fuzzer',
     'vips_fuzzer'
 ]
 
 if libjpeg_dep.found()
     fuzz_progs += ['jpegsave_file_fuzzer']
+endif
+
+if get_option('analyze')
+    fuzz_progs += ['analyzeload_fuzzer']
 endif
 
 fuzz_execs = []
