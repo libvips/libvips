@@ -169,13 +169,22 @@ class TestColour:
     @skip_if_no("icc_import")
     def test_icc_float_input(self):
         test = pyvips.Image.new_from_file(JPEG_FILE)
-        test_float = (test / 255).cast(pyvips.BandFormat.FLOAT)
-
         from_uchar = test.icc_import(input_profile=SRGB_FILE)
-        from_float = test_float.icc_import(input_profile=SRGB_FILE)
 
-        assert from_float.avg() > 1
-        assert (from_uchar - from_float).abs().max() < 3
+        # scRGB float is 0-1
+        test_scrgb = (test / 255) \
+            .cast(pyvips.BandFormat.FLOAT) \
+            .copy(interpretation=pyvips.Interpretation.SCRGB)
+        from_scrgb = test_scrgb.icc_import(input_profile=SRGB_FILE)
+
+        assert from_scrgb.avg() > 1
+        assert (from_uchar - from_scrgb).abs().max() < 3
+
+        # sRGB float is 0-255
+        test_srgb = test.cast(pyvips.BandFormat.FLOAT)
+        from_srgb = test_srgb.icc_import(input_profile=SRGB_FILE)
+
+        assert (from_uchar - from_srgb).abs().max() < 3
 
     # even without lcms, we should have a working approximation
     def test_cmyk(self):

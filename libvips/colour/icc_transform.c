@@ -270,22 +270,25 @@ static void
 vips_icc_pick_input_format(VipsColourCode *code,
 	VipsIcc *icc, VipsIccInfo *info)
 {
-	switch (code->in->BandFmt) {
-	case VIPS_FORMAT_FLOAT:
-	case VIPS_FORMAT_DOUBLE:
+	VipsImage *in = code->in;
+
+	/* lcms wants float in 0-1, which is only true for scRGB. Other float
+	 * images use the range of their interpretation.
+	 */
+	if (vips_band_format_isfloat(in->BandFmt) &&
+		in->Type == VIPS_INTERPRETATION_scRGB) {
 		code->input_format = VIPS_FORMAT_FLOAT;
 		icc->in_icc_format = vips_icc_make_lcms_format(info, 4);
-		break;
-
-	case VIPS_FORMAT_USHORT:
+	}
+	else if (in->BandFmt == VIPS_FORMAT_USHORT ||
+		(vips_band_format_isfloat(in->BandFmt) &&
+			vips_interpretation_max_alpha(in->Type) > 255)) {
 		code->input_format = VIPS_FORMAT_USHORT;
 		icc->in_icc_format = vips_icc_make_lcms_format(info, 2);
-		break;
-
-	default:
+	}
+	else {
 		code->input_format = VIPS_FORMAT_UCHAR;
 		icc->in_icc_format = vips_icc_make_lcms_format(info, 1);
-		break;
 	}
 }
 
