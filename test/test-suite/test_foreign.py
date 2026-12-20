@@ -451,6 +451,16 @@ class TestForeign:
         assert len(value) > 100
 
     @skip_if_no("uhdrload")
+    def test_uhdrload_fail_on(self):
+        with open(UHDR_FILE, "rb") as f:
+            data = bytearray(f.read())
+        data[100000:100100] = b"\xff" * 100
+
+        pyvips.Image.uhdrload_buffer(bytes(data)).avg()
+        with pytest.raises(Exception) as e_info:
+            pyvips.Image.uhdrload_buffer(bytes(data), fail_on="warning").avg()
+
+    @skip_if_no("uhdrload")
     def test_uhdrload_odd_dimensions(self):
         # 129x97 image with 65x49 gain map
         im = pyvips.Image.uhdrload(UHDR_ODD_DIMENSIONS_FILE)
@@ -478,6 +488,48 @@ class TestForeign:
         im_hdr = pyvips.Image.uhdrload(UHDR_FILE).UHDR2scRGB()
 
         assert (im_hdr2 - im_hdr).abs().avg() < 0.02
+
+    @skip_if_no("uhdrsave")
+    def test_uhdrsave_gainmap_keep(self):
+        uhdr = pyvips.Image.uhdrload(UHDR_FILE)
+        im = uhdr.copy()
+        gainmap = im.get_gainmap().copy()
+        im.remove("gainmap-data")
+        im.set_type(pyvips.GValue.image_type, "gainmap", gainmap)
+
+        for keep, kept in [("all", True), ("gainmap", False)]:
+            im2 = pyvips.Image.uhdrload_buffer(im.uhdrsave_buffer(keep=keep))
+            gainmap2 = im2.get_gainmap()
+            assert (gainmap2.get_typeof("exif-data") != 0) == kept
+
+        im2 = pyvips.Image.uhdrload_buffer(im.uhdrsave_buffer(interlace=True))
+        gainmap2 = pyvips.Image.jpegload_buffer(im2.get("gainmap-data"))
+        assert gainmap2.get("interlaced") == 1
+
+        im.set_type(pyvips.GValue.image_type, "gainmap", uhdr[1])
+        im2 = pyvips.Image.uhdrload_buffer(im.uhdrsave_buffer())
+        assert b"MPF" not in im2.get("gainmap-data")
+
+        rgb = gainmap.bandjoin([gainmap, gainmap]).copy(interpretation="srgb")
+        rgb.set_type(pyvips.GValue.blob_type, "icc-profile-data",
+                     pyvips.Image.profile_load("p3"))
+        im.set_type(pyvips.GValue.image_type, "gainmap", rgb)
+        im.set_type(pyvips.GValue.gint_type, "gainmap-use-base-cg", 0)
+        im2 = pyvips.Image.uhdrload_buffer(im.uhdrsave_buffer(keep="gainmap"))
+        assert im2.get_gainmap().get_typeof("icc-profile-data") != 0
+
+    @skip_if_no("uhdrsave")
+    def test_jpegsave_uhdr(self):
+        im = pyvips.Image.uhdrload(UHDR_FILE)
+        data = im.jpegsave_buffer(interlace=True)
+        assert pyvips.Image.jpegload_buffer(data).get("interlaced") == 1
+
+        im = im.copy()
+        gainmap = pyvips.Image.new_from_buffer(im.get("gainmap-data"), "")
+        im.remove("gainmap-data")
+        im.set_type(pyvips.GValue.image_type, "gainmap", gainmap)
+        data = im.jpegsave_buffer()
+        assert pyvips.Image.new_from_buffer(data, "").get_typeof("gainmap-data")
 
     @skip_if_no("uhdrsave")
     def test_uhdrsave_roundtrip_hdr(self):
@@ -757,6 +809,24 @@ class TestForeign:
         # bad page number should fail
         with pytest.raises(pyvips.error.Error):
             pyvips.Image.new_from_file(APNG_ANIM_FILE, page=5, n=1)
+
+    @skip_if_no_apng
+    def test_apng_load_page_n(self):
+        image = pyvips.Image.xyz(32, 32, csize=32)
+        buf = image.pngsave_buffer(page_height=32)
+
+        image = pyvips.Image.pngload_buffer(buf, page=3, n=2)
+        assert image.height == 64
+        assert image(10, 10) == [10, 10, 3, 255]
+        assert image(10, 10 + 32) == [10, 10, 4, 255]
+
+        image = pyvips.Image.pngload_buffer(buf, page=12, n=1)
+        assert image.height == 32
+        assert image(10, 10) == [10, 10, 12, 255]
+
+        image = pyvips.Image.pngload_buffer(buf, page=12, n=-1)
+        assert image.height == (32 - 12) * 32
+        assert image(10, 10) == [10, 10, 12, 255]
 
     @skip_if_no_apng
     def test_apng_dispose_background(self):
@@ -1169,6 +1239,16 @@ class TestForeign:
         # Complex IEEE sample format is unsupported
         with pytest.raises(pyvips.error.Error, match="samples out of range"):
             x = pyvips.Image.new_from_file(TIF_COMPLEX_IEEE)
+
+    @skip_if_no("tiffload")
+    @pytest.mark.xfail(raises=pyvips.error.Error, reason="requires libtiff >= 4.2.0")
+    def test_tiff_iptc(self):
+        x = pyvips.Image.new_from_file(TIF_FILE)
+        x = x.copy()
+        x.set_type(pyvips.GValue.blob_type, "iptc-data", b"hello world")
+        buf = x.tiffsave_buffer()
+        y = pyvips.Image.new_from_buffer(buf, "")
+        assert y.get("iptc-data") == b"hello world"
 
     @skip_if_no("tiffload")
     @pytest.mark.xfail(raises=AssertionError, reason="fails when libtiff was configured with --disable-old-jpeg")
@@ -1745,6 +1825,27 @@ class TestForeign:
         with pytest.raises(pyvips.error.Error):
             im = pyvips.Image.new_from_file(TRUNCATED_SVGZ_FILE)
 
+    @skip_if_no("svgload")
+    def test_svgload_high_bitdepth_alpha(self):
+        fills = [("#3273a8", 0.1), ("#3273a8", 0.5), ("#3273a8", 0.8),
+                 ("#ffffff", 0.3), ("#ff0000", 0.5), ("#1d1d1d", 0.2)]
+        rects = "".join(f'<rect x="{i * 4}" width="4" height="4" '
+                        f'fill="{colour}" fill-opacity="{opacity}"/>'
+                        for i, (colour, opacity) in enumerate(fills))
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" '
+               f'width="{len(fills) * 4}" height="4">{rects}</svg>').encode()
+
+        im = pyvips.Image.svgload_buffer(svg, high_bitdepth=True)
+        if im.format != "float":
+            pytest.skip("cairo without RGBA128F")
+        assert im.interpretation == "scrgb"
+        srgb = im.colourspace("srgb")
+        for i, (colour, opacity) in enumerate(fills):
+            expected = [int(colour[j:j + 2], 16) for j in (1, 3, 5)]
+            pixel = srgb(i * 4 + 2, 2)
+            assert_almost_equal_objects(pixel[:3], expected, threshold=1)
+            assert abs(pixel[3] - opacity * 255) <= 1
+
     def test_csv(self):
         self.save_load("%s.csv", self.mono)
 
@@ -1805,9 +1906,31 @@ class TestForeign:
             assert im.width == 141
             assert im.height == 980
             assert im.bands == 3
+            assert im.interpretation == "scrgb"
 
         self.file_loader("radload", RAD_FILE, hdr_valid)
         self.buffer_loader("radload_buffer", RAD_FILE, hdr_valid)
+
+        def hdr_xyz_valid(im):
+            # might still be in RADIANCE coding
+            if im.coding == "rad":
+                im = im.rad2float()
+
+            assert_almost_equal_objects(im(10, 10),
+                                        [1108, 1124, 1052],
+                                        threshold=0.1)
+
+            assert_almost_equal_objects(im(85, 59),
+                                        [431104, 443392, 490496],
+                                        threshold=1)
+
+            assert im.width == 141
+            assert im.height == 980
+            assert im.bands == 3
+            assert im.interpretation == "xyz"
+
+        self.file_loader("radload", RAD_FILE_XYZ, hdr_xyz_valid)
+        self.buffer_loader("radload_buffer", RAD_FILE_XYZ, hdr_xyz_valid)
 
         rad = pyvips.Image.radload(RAD_FILE)
         self.save_load("%s.hdr", rad)
@@ -2007,6 +2130,20 @@ class TestForeign:
 
         y = pyvips.Image.new_from_file(filename + "_files/0/0_0.jpeg")
         assert y.get_typeof("icc-profile-data") != 0
+
+    @skip_if_no("dzsave")
+    def test_dzsave_iiif3(self):
+        filename = temp_filename(self.tempdir, '')
+        self.colour.dzsave(filename,
+                           layout="iiif3",
+                           suffix=".png")
+
+        import json
+        with open(f"{filename}/info.json", "r") as f:
+            data = json.load(f)
+
+        assert data["extraFormats"][0] == "png"
+        assert data["preferredFormats"][0] == "png"
 
     @skip_if_no("heifload")
     def test_heifload(self):

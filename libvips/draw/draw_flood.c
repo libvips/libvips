@@ -648,14 +648,13 @@ vips__draw_flood_direct(VipsImage *image, VipsImage *test,
 {
 	Flood flood;
 
-	if (vips_image_wio_input(test))
-		return -1;
+	g_assert(!vips_check_draw("vips__draw_flood_direct", image));
 
 	if (vips_check_format("vips__draw_flood_direct", image, VIPS_FORMAT_INT) ||
 		vips_check_mono("vips__draw_flood_direct", image) ||
 		vips_check_coding_known("vips__draw_flood_direct", test) ||
 		vips_check_size_same("vips__draw_flood_direct", test, image) ||
-		vips_check_draw("vips__draw_flood_direct", image))
+		vips_image_wio_input(test))
 		return -1;
 
 	flood.test = test;

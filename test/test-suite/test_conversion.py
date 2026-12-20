@@ -63,17 +63,21 @@ class TestConversion:
                 im2 = im.cast(unsigned)
                 assert im2.avg() == 0
 
-        # casting very positive pixels to a signed format should clip to max
-        im = (pyvips.Image.black(1, 1) + max_value["uint"]).cast("uint")
-        assert im.avg() == max_value["uint"]
-        im2 = im.cast("int")
-        assert im2.avg() == max_value["int"]
-        im = (pyvips.Image.black(1, 1) + max_value["ushort"]).cast("ushort")
-        im2 = im.cast("short")
-        assert im2.avg() == max_value["short"]
-        im = (pyvips.Image.black(1, 1) + max_value["uchar"]).cast("uchar")
-        im2 = im.cast("char")
-        assert im2.avg() == max_value["char"]
+        # casting down clips to max of end format
+        for start in ["uint", "int"]:
+            for end in ["uchar", "char"]:
+                im = (pyvips.Image.black(1, 1) + max_value[start]).cast(start)
+                assert im.avg() == max_value[start]
+                im2 = im.cast(end)
+                assert im2.avg() == max_value[end]
+
+        # casting up keeps max of start format
+        for start in ["uchar", "char"]:
+            for end in ["uint", "int"]:
+                im = (pyvips.Image.black(1, 1) + max_value[start]).cast(start)
+                assert im.avg() == max_value[start]
+                im2 = im.cast(end)
+                assert im2.avg() == max_value[start]
 
     def test_band_and(self):
         def band_and(x):
@@ -440,6 +444,88 @@ class TestConversion:
         assert_almost_equal_objects(comp(0, 0), [51.8, 52.8, 53.8, 255],
                                     threshold=0.1)
 
+    def _blend_separable(self, mode, cs, cb):
+        if mode == "multiply":
+            return cs * cb
+        if mode == "screen":
+            return cs + cb - cs * cb
+        if mode == "overlay":
+            return self._blend_separable("hard-light", cb, cs)
+        if mode == "darken":
+            return min(cs, cb)
+        if mode == "lighten":
+            return max(cs, cb)
+        if mode == "colour-dodge":
+            if cb <= 0:
+                return 0
+            return min(1, cb / (1 - cs)) if cs < 1 else 1
+        if mode == "colour-burn":
+            if cb >= 1:
+                return 1
+            return 1 - min(1, (1 - cb) / cs) if cs > 0 else 0
+        if mode == "hard-light":
+            return 2 * cs * cb if cs <= 0.5 else 1 - 2 * (1 - cs) * (1 - cb)
+        if mode == "soft-light":
+            if cs <= 0.5:
+                return cb - (1 - 2 * cs) * cb * (1 - cb)
+            d = ((16 * cb - 12) * cb + 4) * cb if cb <= 0.25 else cb ** 0.5
+            return cb + (2 * cs - 1) * (d - cb)
+        if mode == "difference":
+            return abs(cb - cs)
+        if mode == "exclusion":
+            return cs + cb - 2 * cs * cb
+        raise ValueError("unknown mode")
+
+    def _expected_separable(self, base, over, mode):
+        cb = [c / 255.0 for c in base[:3]]
+        cs = [c / 255.0 for c in over[:3]]
+        aB = base[3] / 255.0
+        aA = over[3] / 255.0
+        aR = aA + aB * (1 - aA)
+        out = [(1 - aB) * aA * cs[i] + (1 - aA) * aB * cb[i] +
+               aA * aB * self._blend_separable(mode, cs[i], cb[i])
+               for i in range(3)]
+
+        return [255 * v / aR for v in out] + [255 * aR]
+
+    def _composite_pixel(self, base, over, mode, fmt):
+        def pixel(c):
+            return (pyvips.Image.black(1, 1, bands=3) + c[:3]) \
+                .bandjoin(c[3]).copy(interpretation="srgb").cast(fmt)
+
+        return pixel(base).composite(pixel(over), mode)(0, 0)
+
+    def test_composite_separable(self):
+        modes = ["multiply", "screen", "overlay", "darken", "lighten",
+                 "colour-dodge", "colour-burn", "hard-light", "soft-light",
+                 "difference", "exclusion"]
+        pairs = [
+            ([64, 128, 192, 255], [200, 30, 80, 128]),
+            ([64, 128, 192, 200], [200, 30, 80, 160]),
+            ([255, 0, 0, 255], [255, 0, 0, 128]),
+        ]
+
+        # float takes the vector path, double the scalar one
+        for fmt in ["float", "double"]:
+            for base, over in pairs:
+                for mode in modes:
+                    assert_almost_equal_objects(
+                        self._composite_pixel(base, over, mode, fmt),
+                        self._expected_separable(base, over, mode),
+                        threshold=0.1)
+
+    def test_composite_dodge_burn_limits(self):
+        black = [0, 0, 0, 255]
+        white = [255, 255, 255, 255]
+
+        for fmt in ["float", "double"]:
+            assert_almost_equal_objects(
+                self._composite_pixel(black, white, "colour-dodge", fmt),
+                black, threshold=0.1)
+            assert_almost_equal_objects(
+                self._composite_pixel(white, black, "colour-burn", fmt),
+                white, threshold=0.1)
+
     def _lum(self, c):
         return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
 
@@ -452,12 +538,14 @@ class TestConversion:
         x = max(c)
 
         if n < 0:
+            t = l - n
             for i in range(3):
-                c[i] = l + (c[i] - l) * l / (l - n)
+                c[i] = l + (c[i] - l) * l / t if t > 0 else 0
 
         if x > 1:
+            t = x - l
             for i in range(3):
-                c[i] = l + (c[i] - l) * (1 - l) / (x - l)
+                c[i] = l + (c[i] - l) * (1 - l) / t if t > 0 else 1
 
     def _set_lum(self, c, l):
         d = l - self._lum(c)
@@ -546,6 +634,27 @@ class TestConversion:
                 base_rgb, base_a, over_rgb, over_a, mode)
             assert_almost_equal_objects(comp(0, 0), expected, threshold=0.6)
 
+    def test_composite_non_separable_grey(self):
+        for ushort, interpretation, mx in [(False, "srgb", 255),
+                                           (True, "rgb16", 65535)]:
+            ramp = pyvips.Image.identity(ushort=ushort)
+            grey = ramp.bandjoin([ramp] * 2).bandjoin(mx) \
+                .copy(interpretation=interpretation)
+
+            for alpha in [0, mx // 2]:
+                black = pyvips.Image.black(ramp.width, 1, bands=3) \
+                    .cast(ramp.format) \
+                    .bandjoin(alpha) \
+                    .copy(interpretation=interpretation)
+
+                luminosity = grey.composite(black, "luminosity")
+                over = grey.composite(black, "over")
+                assert (luminosity - over).abs().max() < 2
+
+                colour = black.composite(grey, "colour")
+                expected = grey[0:3] * (1 - alpha / mx)
+                assert (colour[0:3] - expected).abs().max() < 2
+
     def test_unpremultiply(self):
         for fmt in unsigned_formats + [pyvips.BandFormat.SHORT,
                                        pyvips.BandFormat.INT] + float_formats:
@@ -570,6 +679,19 @@ class TestConversion:
         im = (pyvips.Image.black(1, 1, bands=2) + [20, 10]).cast("uchar")
         unpremultiplied = im.unpremultiply(uchar=True)
         assert unpremultiplied(0, 0) == [255, 10]
+
+        im = (pyvips.Image.black(1, 1, bands=4) + [30, 20, 10, 128]).cast("float")
+        unpremultiplied = im.unpremultiply(uchar=True)
+        assert unpremultiplied.format == "float"
+        assert_almost_equal_objects(
+            unpremultiplied(0, 0),
+            [
+                30 * 255 / 128,
+                20 * 255 / 128,
+                10 * 255 / 128,
+                128
+            ]
+        )
 
     def test_flip(self):
         for fmt in all_formats:

@@ -1,5 +1,5 @@
 project('vips', 'c', 'cpp',
-    version: '8.19.0',
+    version: '8.19.1',
     meson_version: '>=0.55',
     default_options: [
         # this is what glib uses (one of our required deps), so we use it too
@@ -23,7 +23,7 @@ version_patch = version_parts[2]
 # binary interface changed: increment current, reset revision to 0
 #   binary interface changes backwards compatible?: increment age
 #   binary interface changes not backwards compatible?: reset age to 0
-library_revision = 0
+library_revision = 1
 library_current = 63
 library_age = 21
 library_version = '@0@.@1@.@2@'.format(library_current - library_age, library_age, library_revision)
@@ -379,14 +379,14 @@ if libwebp_dep.found()
     cfg_var.set('HAVE_LIBWEBP', true)
 endif
 
-pangocairo_dep = dependency('pangocairo', version: '>=1.32.6', required: get_option('pangocairo'))
+pangocairo_dep = dependency('pangocairo', version: '>=1.38.0', required: get_option('pangocairo'))
 if pangocairo_dep.found()
     external_deps += pangocairo_dep
     cfg_var.set('HAVE_PANGOCAIRO', true)
 endif
 
 # text rendering with fontconfig requires pangoft2
-pangoft2_dep = dependency('pangoft2', version: '>=1.32.6', required: get_option('fontconfig'))
+pangoft2_dep = dependency('pangoft2', version: '>=1.38.0', required: get_option('fontconfig'))
 fontconfig_dep = dependency('fontconfig', required: get_option('fontconfig'))
 fontconfig_found = pangoft2_dep.found() and fontconfig_dep.found() and pangocairo_dep.found()
 if fontconfig_found
@@ -401,6 +401,8 @@ if libtiff_dep.found()
     cfg_var.set('HAVE_TIFF', true)
     # ZSTD and WEBP in TIFF added in libtiff 4.0.10
     cfg_var.set('HAVE_TIFF_COMPRESSION_WEBP', cc.get_define('COMPRESSION_WEBP', prefix: '#include <tiff.h>', dependencies: libtiff_dep) != '')
+    # RichTIFFIPTC tag was incorrectly specified as LONG before libtiff 4.2.0
+    cfg_var.set('HAVE_TIFF_IPTC_METADATA', libtiff_dep.version().version_compare('>=4.2.0'))
     # TIFFOpenOptions added in libtiff 4.5.0
     cfg_var.set('HAVE_TIFF_OPEN_OPTIONS', cc.has_function('TIFFOpenOptionsAlloc', prefix: '#include <tiffio.h>', dependencies: libtiff_dep))
     # TIFFOpenOptionsSetMaxCumulatedMemAlloc added in libtiff 4.7.0

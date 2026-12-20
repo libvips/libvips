@@ -495,8 +495,6 @@ vips_region_new(VipsImage *image)
 	 * We can't use the property system, we need to be very threaded.
 	 */
 	g_object_ref(image);
-	g_assert(G_OBJECT(image)->ref_count > 1);
-	g_assert(vips_object_sanity(VIPS_OBJECT(image)));
 
 	region = VIPS_REGION(g_object_new(VIPS_TYPE_REGION, NULL));
 	region->im = image;

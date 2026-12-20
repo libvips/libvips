@@ -212,6 +212,8 @@ extern float vips_v2Y_8[256];
 
 void vips_col_make_tables_RGB_8(void);
 
+VipsImage *vips__icc_primaries(const void *data, size_t length);
+
 /* A colour-transforming function.
  */
 typedef int (*VipsColourTransformFn)(VipsImage *in, VipsImage **out, ...);
@@ -271,7 +273,7 @@ static const float EBU3213_luminance[3] = { 0.2318f, 0.6723f, 0.0960f };
 
 /* Look up luminance coefficients for a CICP colour primaries code. */
 static inline const float *
-vips_cicp_get_luminance(int colour_primaries)
+vips_cicp_get_luminance(VipsCICPColourPrimaries colour_primaries)
 {
 	switch (colour_primaries) {
 	case VIPS_CICP_COLOUR_PRIMARIES_BT709:

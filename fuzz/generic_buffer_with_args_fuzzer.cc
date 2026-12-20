@@ -11,6 +11,8 @@ LLVMFuzzerInitialize(int *argc, char ***argv)
 		return -1;
 
 	vips_concurrency_set(1);
+	vips_cache_set_max(0);
+
 	return 0;
 }
 
@@ -28,9 +30,18 @@ ExtractLine(const guint8 *data, size_t size, size_t *n)
 	return g_strndup(reinterpret_cast<const char *>(data), *n);
 }
 
+struct VipsErrorClear {
+	~VipsErrorClear()
+	{
+		vips_error_clear();
+	}
+};
+
 extern "C" int
 LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 {
+	VipsErrorClear error_clear;
+
 	VipsImage *image;
 	void *buf;
 	char *option_string, *suffix;

@@ -43,6 +43,17 @@
 
 #include "pcolour.h"
 
+gboolean
+vips__image_is_uhdr(VipsImage *image)
+{
+	return
+		vips_image_get_typeof(image, "gainmap-max-content-boost") &&
+		vips_image_get_typeof(image, "gainmap-min-content-boost") &&
+		vips_image_get_typeof(image, "gainmap-gamma") &&
+		vips_image_get_typeof(image, "gainmap-offset-sdr") &&
+		vips_image_get_typeof(image, "gainmap-offset-hdr");
+}
+
 typedef struct _VipsUHDR2scRGB {
 	VipsColour parent;
 
@@ -56,9 +67,10 @@ typedef struct _VipsUHDR2scRGB {
 	float offset_hdr[3];
 	float offset_sdr[3];
 
-	/* And the actual map.
+	/* XYZ to the linear RGB the gains apply in, and that RGB to scRGB.
 	 */
-	VipsImage *gainmap;
+	float to_gamut[9];
+	float from_gamut[9];
 
 } VipsUHDR2scRGB;
 
@@ -75,17 +87,23 @@ static void
 vips_UHDR2scRGB_mono(VipsUHDR2scRGB *uhdr,
 	VipsPel *out, VipsPel **in, int width)
 {
-	VipsPel *restrict p1 = in[0];
-	VipsPel *restrict p2 = in[1];
+	float *restrict p1 = (float *) in[0];
+	VipsPel *restrict p2 = (VipsPel *) in[1];
 	float *restrict q = (float *) out;
 
 	for (int i = 0; i < width; i++) {
-		float r = vips_v2Y_8[p1[0]];
-		float g = vips_v2Y_8[p1[1]];
-		float b = vips_v2Y_8[p1[2]];
+		float x = p1[0];
+		float y = p1[1];
+		float z = p1[2];
 		p1 += 3;
 
-		// the gainmap is not gamma corrected in libultrahdr, confusingly
+		/* XYZ -> sRGB, including scale down from 100.
+		 */
+		float r =  0.03240626F * x +  -0.01537208F * y +  -0.004986286F * z;
+		float g = -0.009689307F * x +  0.01875756F * y +   0.000415175F * z;
+		float b =  0.000557101F * x + -0.002040211F * y +  0.01056996F * z;
+
+		// gainmaps are already linear
 		float gg = p2[0] / 255.0;
 		p2 += 1;
 
@@ -109,19 +127,27 @@ vips_UHDR2scRGB_mono(VipsUHDR2scRGB *uhdr,
 static void
 vips_UHDR2scRGB_rgb(VipsUHDR2scRGB *uhdr, VipsPel *out, VipsPel **in, int width)
 {
-	VipsPel *restrict p1 = in[0];
-	VipsPel *restrict p2 = in[1];
+	const float *m = uhdr->to_gamut;
+	const float *n = uhdr->from_gamut;
+
+	float *restrict p1 = (float *) in[0];
+	VipsPel *restrict p2 = (VipsPel *) in[1];
 	float *restrict q = (float *) out;
 
 	for (int i = 0; i < width; i++) {
-		float r = vips_v2Y_8[p1[0]];
-		float g = vips_v2Y_8[p1[1]];
-		float b = vips_v2Y_8[p1[2]];
+		float x = p1[0];
+		float y = p1[1];
+		float z = p1[2];
 		p1 += 3;
 
-		float gr = vips_v2Y_8[p2[0]];
-		float gg = vips_v2Y_8[p2[1]];
-		float gb = vips_v2Y_8[p2[2]];
+		float r = m[0] * x + m[1] * y + m[2] * z;
+		float g = m[3] * x + m[4] * y + m[5] * z;
+		float b = m[6] * x + m[7] * y + m[8] * z;
+
+		// gainmaps are already linear
+		float gr = p2[0] / 255.0;
+		float gg = p2[1] / 255.0;
+		float gb = p2[2] / 255.0;
 		p2 += 3;
 
 		if (uhdr->gamma[0] != 1.0f)
@@ -142,9 +168,13 @@ vips_UHDR2scRGB_rgb(VipsUHDR2scRGB *uhdr, VipsPel *out, VipsPel **in, int width)
 		float gaing = exp2f(boostg);
 		float gainb = exp2f(boostb);
 
-		q[0] = ((r + uhdr->offset_sdr[0]) * gainr) - uhdr->offset_hdr[0];
-		q[1] = ((g + uhdr->offset_sdr[1]) * gaing) - uhdr->offset_hdr[1];
-		q[2] = ((b + uhdr->offset_sdr[2]) * gainb) - uhdr->offset_hdr[2];
+		r = ((r + uhdr->offset_sdr[0]) * gainr) - uhdr->offset_hdr[0];
+		g = ((g + uhdr->offset_sdr[1]) * gaing) - uhdr->offset_hdr[1];
+		b = ((b + uhdr->offset_sdr[2]) * gainb) - uhdr->offset_hdr[2];
+
+		q[0] = n[0] * r + n[1] * g + n[2] * b;
+		q[1] = n[3] * r + n[4] * g + n[5] * b;
+		q[2] = n[6] * r + n[7] * g + n[8] * b;
 		q += 3;
 	}
 }
@@ -157,7 +187,7 @@ vips_UHDR2scRGB_line(VipsColour *colour, VipsPel *out, VipsPel **in, int width)
 	g_assert(colour->in[0]->Xsize == colour->in[1]->Xsize);
 	g_assert(colour->in[0]->Ysize == colour->in[1]->Ysize);
 
-	if (uhdr->gainmap->Bands == 1)
+	if (colour->in[1]->Bands == 1)
 		vips_UHDR2scRGB_mono(uhdr, out, in, width);
 	else
 		vips_UHDR2scRGB_rgb(uhdr, out, in, width);
@@ -183,6 +213,73 @@ image_get_array_float(VipsImage *image, const char *name,
 	return 0;
 }
 
+/* The RGB -> XYZ matrix of the profile on an image.
+ */
+static VipsImage *
+vips_UHDR2scRGB_primaries(VipsImage *image)
+{
+	const void *data;
+	size_t length;
+
+	if (vips_image_get_typeof(image, VIPS_META_ICC_NAME) &&
+		!vips_image_get_blob(image, VIPS_META_ICC_NAME, &data, &length) &&
+		vips_icc_is_compatible_profile(image, data, length))
+		return vips__icc_primaries(data, length);
+
+	return NULL;
+}
+
+/* RGB gainmaps apply in the RGB of the base image or of the gainmap.
+ */
+static int
+vips_UHDR2scRGB_set_gamut(VipsUHDR2scRGB *uhdr, VipsImage *gainmap)
+{
+	VipsImage **t =
+		(VipsImage **) vips_object_local_array(VIPS_OBJECT(uhdr), 4);
+
+	int use_base_cg = 1;
+	if (vips_image_get_typeof(uhdr->in, "gainmap-use-base-cg"))
+		(void) vips_image_get_int(uhdr->in,
+			"gainmap-use-base-cg", &use_base_cg);
+
+	if (!use_base_cg)
+		t[0] = vips_UHDR2scRGB_primaries(gainmap);
+	if (!t[0])
+		t[0] = vips_UHDR2scRGB_primaries(uhdr->in);
+	if (!t[0]) {
+		VipsBlob *srgb;
+		const void *data;
+		size_t length;
+
+		if (vips_profile_load("srgb", &srgb, NULL))
+			return -1;
+		data = vips_blob_get(srgb, &length);
+		t[0] = vips__icc_primaries(data, length);
+		vips_area_unref(VIPS_AREA(srgb));
+	}
+
+	/* XYZ -> sRGB, including scale down from 100.
+	 */
+	t[2] = vips_image_new_matrixv(3, 3,
+		0.03240626, -0.01537208, -0.004986286,
+		-0.009689307, 0.01875756, 0.000415175,
+		0.000557101, -0.002040211, 0.01056996);
+
+	if (!t[0] ||
+		!t[2] ||
+		vips_matrixinvert(t[0], &t[1], NULL) ||
+		vips_matrixmultiply(t[2], t[0], &t[3], NULL))
+		return -1;
+
+	for (int y = 0; y < 3; y++)
+		for (int x = 0; x < 3; x++) {
+			uhdr->to_gamut[3 * y + x] = *VIPS_MATRIX(t[1], x, y);
+			uhdr->from_gamut[3 * y + x] = *VIPS_MATRIX(t[3], x, y);
+		}
+
+	return 0;
+}
+
 static int
 vips_UHDR2scRGB_build(VipsObject *object)
 {
@@ -198,19 +295,33 @@ vips_UHDR2scRGB_build(VipsObject *object)
 	colour->n = 2;
 	colour->in = (VipsImage **) vips_object_local_array(object, 2);
 
+	/* Helpful error if this is not a UHDR image.
+	 *
+	 * UHDR images can also be missing fields if we've been built without
+	 * UHDR support.
+	 */
+	if (uhdr->in &&
+		!vips__image_is_uhdr(uhdr->in)) {
+		vips_error(class->nickname, "%s", _("not a UHDR image, "
+				"or UHDR is not enabled"));
+		return -1;
+	}
+
 	/* Get the gainmap image metadata.
 	 */
 	if (uhdr->in) {
-		if (vips_check_bands(class->nickname, uhdr->in, 3))
+		if (vips_check_bands(class->nickname, uhdr->in, 3) ||
+			vips_check_u8or16(class->nickname, uhdr->in))
 			return -1;
-		if (uhdr->in->BandFmt != VIPS_FORMAT_UCHAR) {
-			vips_error(class->nickname, "%s", _("image must be uchar"));
-			return -1;
-		}
 
-		/* Need this for fast srgb -> scRGB.
+		/* Import the main image to XYZ to get linear light.
 		 */
-		vips_col_make_tables_RGB_8();
+		if (vips_icc_import(uhdr->in, &colour->in[0],
+			"embedded", TRUE,
+			"pcs", VIPS_PCS_XYZ,
+			"input_profile", "srgb",
+			NULL))
+			return -1;
 
 		if (image_get_array_float(uhdr->in,
 				"gainmap-max-content-boost", &uhdr->max_content_boost[0], 3) ||
@@ -227,22 +338,30 @@ vips_UHDR2scRGB_build(VipsObject *object)
 		VipsImage *gainmap;
 		if (!(gainmap = vips_image_get_gainmap(uhdr->in)))
 			return -1;
-		if (vips_check_bands_1or3(class->nickname, gainmap))
+		if (vips_check_bands_1or3(class->nickname, gainmap)) {
+			VIPS_UNREF(gainmap);
 			return -1;
+		}
 
-		/* Scale the gainmap image to match the main image 1:1.
+		/* One gain for all three channels gives the same result in any RGB.
 		 */
-		if (vips_resize(gainmap, &uhdr->gainmap,
-				(double) uhdr->in->Xsize / gainmap->Xsize,
-				"vscale", (double) uhdr->in->Ysize / gainmap->Ysize,
-				"kernel", VIPS_KERNEL_LINEAR,
-				NULL))
+		if (gainmap->Bands == 3 &&
+			vips_UHDR2scRGB_set_gamut(uhdr, gainmap)) {
+			VIPS_UNREF(gainmap);
 			return -1;
-		g_object_unref(gainmap);
+		}
 
-		colour->in[0] = uhdr->in;
-		g_object_ref(uhdr->in);
-		colour->in[1] = uhdr->gainmap;
+		/* And now scale the gainmap image to match the main image 1:1.
+		 */
+		if (vips_resize(gainmap, &colour->in[1],
+			(double) uhdr->in->Xsize / gainmap->Xsize,
+			"vscale", (double) uhdr->in->Ysize / gainmap->Ysize,
+			"kernel", VIPS_KERNEL_LINEAR,
+			NULL)) {
+			VIPS_UNREF(gainmap);
+			return -1;
+		}
+		VIPS_UNREF(gainmap);
 	}
 
 	if (VIPS_OBJECT_CLASS(vips_UHDR2scRGB_parent_class)->build(object))

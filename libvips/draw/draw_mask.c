@@ -252,10 +252,13 @@ vips__draw_mask_direct(VipsImage *image, VipsImage *mask,
 	VipsRect image_clip;
 	VipsRect mask_clip;
 
+	g_assert(!vips_check_draw("vips__draw_mask_direct", image));
+
 	if (vips_check_coding_noneorlabq("draw_mask_direct", image) ||
 		vips_check_mono("draw_mask_direct", mask) ||
 		vips_check_uncoded("draw_mask_direct", mask) ||
-		vips_check_format("draw_mask_direct", mask, VIPS_FORMAT_UCHAR))
+		vips_check_format("draw_mask_direct", mask, VIPS_FORMAT_UCHAR) ||
+		vips_image_wio_input(mask))
 		return -1;
 
 	/* Find the area we draw on the image.

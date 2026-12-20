@@ -63,9 +63,18 @@ namespace HWY_NAMESPACE {
 
 using namespace hwy::HWY_NAMESPACE;
 
+#if !defined(HAVE_HWY_1_1_0) && \
+	(HWY_ARCH_RVV || (HWY_ARCH_ARM_A64 && HWY_TARGET <= HWY_SVE))
+/* Ensure we do not cross 128-bit block boundaries on RVV/SVE.
+ */
+using DI32 = Full128<int32_t>;
+using DI16 = Full128<int16_t>;
+using DU8 = Full128<uint8_t>;
+#else
 using DI32 = ScalableTag<int32_t>;
 using DI16 = ScalableTag<int16_t>;
 using DU8 = ScalableTag<uint8_t>;
+#endif
 constexpr DU8 du8;
 #if HWY_ARCH_RVV || (HWY_ARCH_ARM_A64 && HWY_TARGET <= HWY_SVE)
 constexpr Rebind<uint8_t, DI32> du8x32;
@@ -97,14 +106,7 @@ vips_reducev_uchar_hwy(VipsPel *pout, VipsPel *pin,
 #if HWY_TARGET != HWY_SCALAR
 	const auto l1 = lskip / sizeof(uint8_t);
 
-#if !defined(HAVE_HWY_1_1_0) && \
-	(HWY_ARCH_RVV || (HWY_ARCH_ARM_A64 && HWY_TARGET <= HWY_SVE))
-	/* Ensure we do not cross 128-bit block boundaries on RVV/SVE.
-	 */
-	const int32_t N = 16;
-#else
 	HWY_LANES_CONSTEXPR int32_t N = Lanes(du8);
-#endif
 
 	const auto zero = Zero(du8);
 	const auto initial = Set(di32, VIPS_INTERPOLATE_SCALE >> 1);

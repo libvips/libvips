@@ -99,12 +99,10 @@ vips_getpoint_build(VipsObject *object)
 	if (VIPS_OBJECT_CLASS(vips_getpoint_parent_class)->build(object))
 		return -1;
 
-	/* Unpack to double. Complex unpacks to 2 * bands.
+	/* Unpack to double.
 	 */
 	gboolean iscomplex = getpoint->unpack_complex &&
 		vips_band_format_iscomplex(getpoint->in->BandFmt);
-	int target_bands = iscomplex ?
-		getpoint->in->Bands * 2 : getpoint->in->Bands;
 	VipsBandFormat target_format = iscomplex ?
 		VIPS_FORMAT_DPCOMPLEX : VIPS_FORMAT_DOUBLE;
 
@@ -122,6 +120,9 @@ vips_getpoint_build(VipsObject *object)
 		vips_image_write(t[2], t[3]))
 		return -1;
 
+	/* Complex unpacks to 2 * bands.
+	 */
+	int target_bands = t[3]->Bands * (iscomplex ? 2 : 1);
 	out_array = vips_array_double_new((double *) t[3]->data, target_bands);
 	g_object_set(object,
 		"out_array", out_array,

@@ -1,60 +1,11 @@
 # vim: set fileencoding=utf-8 :
 
+import array
+
 import pytest
 
 import pyvips
 from helpers import *
-
-
-def make_cicp_image(r, g, b, primaries=1, transfer=1, mc=0, fmt="uchar",
-                    width=1, height=1):
-    """Create a CICP-tagged image with given pixel values."""
-
-    if fmt == "uchar":
-        im = (pyvips.Image.black(width, height, bands=3) +
-              [r, g, b]).cast("uchar")
-    elif fmt == "ushort":
-        im = (pyvips.Image.black(width, height, bands=3) +
-              [r, g, b]).cast("ushort")
-    else:
-        raise ValueError(f"unsupported format: {fmt}")
-
-    im = im.copy(interpretation="rgb16" if fmt == "ushort" else "srgb")
-    im.set_type(pyvips.GValue.gint_type, "cicp-colour-primaries", primaries)
-    im.set_type(
-        pyvips.GValue.gint_type, "cicp-transfer-characteristics", transfer
-    )
-    im.set_type(pyvips.GValue.gint_type, "cicp-matrix-coefficients", mc)
-    im.set_type(pyvips.GValue.gint_type, "cicp-full-range-flag", 1)
-
-    return im
-
-
-def add_clli(im, max_content_light_level=1624,
-             max_frame_average_light_level=182):
-    im.set_type(
-        pyvips.GValue.gint_type,
-        "clli-max-content-light-level",
-        max_content_light_level
-    )
-    im.set_type(
-        pyvips.GValue.gint_type,
-        "clli-max-frame-average-light-level",
-        max_frame_average_light_level
-    )
-
-    return im
-
-
-def set_cicp(im, primaries, transfer, mc=0, full_range=1):
-    for name, value in [("colour-primaries", primaries),
-                        ("transfer-characteristics", transfer),
-                        ("matrix-coefficients", mc),
-                        ("full-range-flag", full_range)]:
-        im.set_type(pyvips.GValue.gint_type, f"cicp-{name}", value)
-
-    return im
-
 
 # CICP transfer characteristic codes
 TRANSFER_BT709 = 1
@@ -166,7 +117,11 @@ PRIMARIES_GREY_CASES = [
 ]
 
 
-@skip_if_no("CICP2scRGB")
+def pq_oetf(L):
+    x = max(L * (203 / 10000), 0) ** (2610 / 16384)
+    return ((3424 / 4096 + 2413 / 128 * x) / (1 + 2392 / 128 * x)) ** (2523 / 32)
+
+
 class TestCICP:
     """Test CICP to scRGB conversion accuracy and colourspace routing."""
 
@@ -344,6 +299,18 @@ class TestCICP:
         assert result.get("cicp-transfer-characteristics") == TRANSFER_PQ
         assert result.get("clli-max-content-light-level") == 1624
         assert result.get("clli-max-frame-average-light-level") == 182
+
+    def test_scRGB2CICP_rounding(self):
+        values = array.array("f", [10 ** (-8 + 11 * i / 12287)
+                                   for i in range(12288)])
+        im = pyvips.Image.new_from_memory(values.tobytes(), 4096, 1, 3, "float") \
+            .copy(interpretation="scrgb")
+        result = im.scRGB2CICP(transfer_characteristics=TRANSFER_PQ, depth=16)
+        codes = memoryview(result.write_to_memory()).cast("H").tolist()
+        expected = [min(int(65535 * pq_oetf(L) + 0.5), 65535) for L in values]
+        errors = [abs(code - want) for code, want in zip(codes, expected)]
+        assert max(errors) <= 1
+        assert sum(error > 0 for error in errors) <= len(errors) // 1000
 
     def test_scRGB2CICP_ushort_roundtrip(self):
         ushort_val = round(128 / 255.0 * 65535)
@@ -633,10 +600,8 @@ class TestCICP:
                              primaries=PRIMARIES_BT2020,
                              transfer=TRANSFER_PQ)
         add_clli(im, max_content_light_level=70000)
-        buf = im.heifsave_buffer(compression="av1")
-        out = pyvips.Image.new_from_buffer(buf, "")
-        assert out.get_typeof("clli-max-content-light-level") == 0
-        assert out.get_typeof("clli-max-frame-average-light-level") == 0
+        with pytest.raises(pyvips.error.Error, match="CLLI: values out of range"):
+            im.heifsave_buffer(compression="av1")
 
     @skip_if_no("heifsave")
     @pytest.mark.xfail(raises=pyvips.error.Error, reason="requires libheif >= 1.19.0")
@@ -801,3 +766,150 @@ class TestCICP:
 
         # we can get tiny rounding errors at the corners
         assert (a.colourspace("srgb") - b.colourspace("srgb")).abs().max() < 2
+
+    @skip_if_no("heifsave")
+    @skip_if_no("pngsave")
+    @skip_if_no("uhdrsave")
+    @skip_if_no_CICP_PNG()
+    @pytest.mark.parametrize("begin_format,end_format", [
+        (".jpg", ".avif"),
+        (".jpg", ".png"),
+        (".jpg", ".jpg"),
+        (".jpg", ".jxl"),
+
+        (".avif", ".avif"),
+        (".avif", ".png"),
+        (".avif", ".jpg"),
+        (".avif", ".jxl"),
+
+        (".png", ".avif"),
+        (".png", ".png"),
+        (".png", ".jpg"),
+        (".png", ".jxl"),
+
+        (".jxl", ".avif"),
+        (".jxl", ".png"),
+        (".jxl", ".jpg"),
+        (".jxl", ".jxl"),
+    ])
+    def test_thumnail_hdr_format(self, begin_format, end_format):
+        uhdr = pyvips.Image.thumbnail(UHDR_FILE, 100)
+        base = uhdr.write_to_buffer(begin_format)
+
+        # copy_memory() to make sure we can reuse this result
+        thumb = pyvips.Image.thumbnail_buffer(base, 50).copy_memory()
+        buffer = thumb.write_to_buffer(end_format)
+        thumb2 = pyvips.Image.new_from_buffer(buffer, "")
+
+        assert is_hdr(thumb)
+        assert is_hdr(thumb2)
+
+        max1 = to_scRGB(thumb).max()
+        max2 = to_scRGB(thumb2).max()
+        assert abs(max1 - max2) < 2
+
+    @skip_if_no("heifsave")
+    @skip_if_no("jxlsave")
+    @skip_if_no_CICP_PNG()
+    @pytest.mark.parametrize("value,format", [
+        ([1.0, 1.0, 1.0], ".avif"),
+        ([0.04, 0.04, 1.7], ".avif"),
+        ([0.04, 1.7, 0.04], ".avif"),
+        ([1.7, 0.04, 0.04], ".avif"),
+
+        ([1.0, 1.0, 1.0], ".jxl"),
+        ([0.04, 0.04, 1.7], ".jxl"),
+        ([0.04, 1.7, 0.04], ".jxl"),
+        ([1.7, 0.04, 0.04], ".jxl"),
+
+        ([1.0, 1.0, 1.0], ".png"),
+        ([0.04, 0.04, 1.7], ".png"),
+        ([0.04, 1.7, 0.04], ".png"),
+        ([1.7, 0.04, 0.04], ".png"),
+    ])
+    def test_hdr_scrgb(self, value, format):
+        image = pyvips.Image \
+            .new_from_list(value) \
+            .bandfold() \
+            .copy(interpretation="scrgb")
+
+        buffer = image.write_to_buffer(format)
+        image2 = pyvips.Image.new_from_buffer(buffer, "").CICP2scRGB()
+
+        for band in range(3):
+            assert abs(image(0, 0)[band] - image2(0, 0)[band]) < 0.1
+
+    @skip_if_no("uhdrsave")
+    @pytest.mark.parametrize("value,format", [
+        ([1.0, 1.0, 1.0], ".jpg"),
+        ([0.04, 0.04, 1.7], ".jpg"),
+        ([0.04, 1.7, 0.04], ".jpg"),
+        ([1.7, 0.04, 0.04], ".jpg"),
+
+    ])
+    @pytest.mark.xfail(raises=AssertionError, reason="fails on Arm64 due to https://github.com/google/libultrahdr/pull/447")
+    def test_hdr_scrgb_uhdr(self, value, format):
+        image = pyvips.Image \
+            .new_from_list(value) \
+            .bandfold() \
+            .copy(interpretation="scrgb") \
+            .replicate(8, 8)
+
+        buffer = image.write_to_buffer(format)
+        image2 = pyvips.Image.new_from_buffer(buffer, "").UHDR2scRGB()
+
+        for band in range(3):
+            assert abs(image(0, 0)[band] - image2(0, 0)[band]) < 0.1
+
+    @skip_if_no("icc_import")
+    @pytest.mark.parametrize("base,gainmap,use_base_cg,primaries", [
+        ("p3", None, 1, PRIMARIES_DISPLAY_P3),
+        (None, "p3", 0, PRIMARIES_DISPLAY_P3),
+        ("p3", None, 0, PRIMARIES_DISPLAY_P3),
+        ("p3", "srgb", 0, PRIMARIES_BT709),
+        (None, None, 1, PRIMARIES_BT709),
+    ])
+    def test_uhdr_rgb_gainmap_gamut(self, base, gainmap, use_base_cg,
+                                    primaries):
+        def solid(value, profile):
+            image = pyvips.Image \
+                .new_from_list(value) \
+                .bandfold() \
+                .cast("uchar") \
+                .replicate(8, 8) \
+                .copy(interpretation="srgb")
+            if profile:
+                image.set_type(pyvips.GValue.blob_type, "icc-profile-data",
+                               pyvips.Image.profile_load(profile))
+            return image
+
+        image = solid([255, 255, 255], base)
+        image.set_type(pyvips.GValue.image_type, "gainmap",
+                       solid([0, 255, 0], gainmap))
+        for name, value in [("max-content-boost", 2.0),
+                            ("min-content-boost", 1.0),
+                            ("gamma", 1.0),
+                            ("offset-sdr", 0.0),
+                            ("offset-hdr", 0.0)]:
+            image.set_type(pyvips.GValue.array_double_type,
+                           f"gainmap-{name}", [value] * 3)
+        image.set_type(pyvips.GValue.gint_type, "gainmap-use-base-cg",
+                       use_base_cg)
+
+        half = pyvips.Image \
+            .new_from_list([32768, 65535, 32768]) \
+            .bandfold() \
+            .cast("ushort") \
+            .copy(interpretation="rgb16")
+        expected = set_cicp(half, primaries, TRANSFER_LINEAR).CICP2scRGB() * 2
+
+        for band in range(3):
+            assert abs(image.UHDR2scRGB()(0, 0)[band] -
+                       expected(0, 0)[band]) < 0.01
+
+    @skip_if_no("uhdrload")
+    def test_uhdr_16bit(self):
+        image = pyvips.Image.new_from_file(UHDR_FILE)
+        wide = (image * 257).cast("ushort").copy(interpretation="rgb16")
+
+        assert (image.UHDR2scRGB() - wide.UHDR2scRGB()).abs().max() < 0.01
