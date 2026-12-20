@@ -1,7 +1,5 @@
 #include "config.h"
 
-#include <glib/gstdio.h>
-
 #include <vips/vips.h>
 
 #define HDR_SIZE 348
