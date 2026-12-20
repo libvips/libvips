@@ -1427,7 +1427,7 @@ vips_composite_base_gen(VipsRegion *output_region,
 #ifdef HAVE_VECTOR_ARITH
 				if (composite->bands == 3)
 					vips_combine_pixels3<float,
-						0, USHRT_MAX>(seq, q);
+						0, 0>(seq, q);
 				else
 #endif
 					vips_combine_pixels<float,
