@@ -274,22 +274,38 @@ find build/fuzz -maxdepth 1 -executable -type f -exec cp -v '{}' $OUT \;
 mkdir -p $OUT/lib
 cp $WORK/lib/*.so $OUT/lib
 
-pushd $SRC/seed-corpora
-zip -rq $OUT/seed_corpus.zip \
-  afl-testcases/{gif*,jpeg*,png,tiff,webp} \
-  common \
-  vips
-popd
+shared_corpus="$OUT/shared_seed_corpus.zip"
 
-# Merge the test images in the seed corpus, exclude files larger than 4k
+# Add test suite images to shared seed corpus, exclude files larger than 4k
 find test/test-suite/images -type f -size -4k | \
-  zip -r -@ $OUT/seed_corpus.zip
+  zip -r -@ $shared_corpus
 
-# Link corpus
+pushd $SRC/seed-corpora
+
+# Add shared seed corpora
+zip -rq $shared_corpus \
+  afl-testcases/{gif*,jpeg*,png,tiff,webp} \
+  regressions \
+  seeds/*
+
+# Generate a separate seed corpus for each fuzzer
 for fuzzer in $OUT/*_fuzzer; do
   target=$(basename "$fuzzer")
-  ln -sf "seed_corpus.zip" "$OUT/${target}_seed_corpus.zip"
+  corpus="$OUT/${target}_seed_corpus.zip"
+  fuzzer_seeds="fuzzers/$target"
+
+  if [ -d "$fuzzer_seeds" ]; then
+    # Extend shared corpus with fuzzer-specific seeds
+    cp $shared_corpus $corpus
+
+    zip -rq $corpus $fuzzer_seeds
+  else
+    # Reuse shared corpus
+    ln -sf "shared_seed_corpus.zip" $corpus
+  fi
 done
+
+popd
 
 # Generate dictionary for vips_fuzzer
 LD_LIBRARY_PATH="$OUT/lib" $OUT/generate_vips_dict > "$OUT/vips_fuzzer.dict"

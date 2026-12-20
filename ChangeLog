@@ -5,12 +5,18 @@ tbd 8.19.1
 - composite: fix separable blend modes with transparent layers [kstanikviacbs]
 - fix incorrect output on 256-bit SVE with Highway < 1.1.0 [danielsilva-dotcms]
 - thumbnail: h and v were swapped in interesting_x/_y scale [kstanikviacbs]
+- scRGB2CICP: use a LUT for the transfers [mertalev]
+- scRGB2CICP: compute the transfers in double [mertalev]
 - svgload: fix colours of high bitdepth output with transparency [kstanikviacbs]
 - dzsave: generate extraFormats for non-default iiif3 output [atomotic]
 - pngload: fix page handling [showfom]
+- CICP2scRGB: ignore UNSPECIFIED tags [evazion]
 - draw_mask: call wio on mask [kipcole9]
 - jxlsave: support @profile argument [kipcole9]
 - cast: fix cast down from large uint values [kronan-johan]
+- sink: ensure stop signal is propagated [chagman]
+- sink_screen: stop workers when dirty queue is empty [kleisauke]
+- min/max: improve early exit handling [jcupitt]
 
 30/11/26 8.19.0
 

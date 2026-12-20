@@ -17,6 +17,7 @@ LLVMFuzzerInitialize(int *argc, char ***argv)
 		return -1;
 
 	vips_concurrency_set(1);
+	vips_cache_set_max(0);
 
 #ifdef DEBUG
 	printf("available suffixes:\n");
@@ -38,9 +39,18 @@ LLVMFuzzerInitialize(int *argc, char ***argv)
 	return 0;
 }
 
+struct VipsErrorClear {
+	~VipsErrorClear()
+	{
+		vips_error_clear();
+	}
+};
+
 extern "C" int
 LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 {
+	VipsErrorClear error_clear;
+
 	VipsImage *image;
 	void *buf;
 	size_t len;
