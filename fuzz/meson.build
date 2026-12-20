@@ -116,8 +116,3 @@ executable('generate_vips_dict',
     'generate_vips_dict.c',
     dependencies: libvips_dep,
 )
-
-executable('generate_analyze_seeds',
-    'generate_analyze_seeds.c',
-    dependencies: libvips_dep,
-)
