@@ -59,9 +59,18 @@ eval_bounded(VipsImage *image)
 	vips_min(image, &d, nullptr);
 }
 
+struct VipsErrorClear {
+	~VipsErrorClear()
+	{
+		vips_error_clear();
+	}
+};
+
 extern "C" int
 LLVMFuzzerTestOneInput(const guint8 *data, size_t size)
 {
+	VipsErrorClear error_clear;
+
 	gchar *dir = NULL;
 	gchar *base = NULL;
 	gchar *hdr_path = NULL;
@@ -121,8 +130,6 @@ done:
 	g_free(base);
 	g_rmdir(dir);
 	g_free(dir);
-
-	vips_error_clear();
 
 	return 0;
 }
