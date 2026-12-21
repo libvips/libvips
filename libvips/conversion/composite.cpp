@@ -57,6 +57,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <cmath>
+#include <type_traits>
 
 #if defined(HAVE__ALIGNED_MALLOC) || defined(HAVE_MEMALIGN)
 #include <malloc.h>
@@ -1198,6 +1199,9 @@ vips_combine_pixels(VipsCompositeSequence *seq, VipsPel *q)
 			v = VIPS_CLIP(min_T, v, max_T);
 		}
 
+		if (std::is_integral<T>::value)
+			v = rint(v);
+
 		tq[b] = v;
 	}
 }
@@ -1267,6 +1271,10 @@ vips_combine_pixels3(VipsCompositeSequence *seq, VipsPel *q)
 
 		B = VIPS_CLIP(low, B, high);
 	}
+
+	if (std::is_integral<T>::value)
+		for (int b = 0; b < 4; b++)
+			B[b] = rintf(B[b]);
 
 	tq[0] = B[0];
 	tq[1] = B[1];
@@ -1419,7 +1427,7 @@ vips_composite_base_gen(VipsRegion *output_region,
 #ifdef HAVE_VECTOR_ARITH
 				if (composite->bands == 3)
 					vips_combine_pixels3<float,
-						0, USHRT_MAX>(seq, q);
+						0, 0>(seq, q);
 				else
 #endif
 					vips_combine_pixels<float,
