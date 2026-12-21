@@ -521,9 +521,17 @@ read_header(Read *read, VipsImage *out)
 		read->height = final_height;
 	}
 	else {
+		read->frame_count = 1;
+		if (read->n == -1)
+			read->n = read->frame_count - read->page;
+		if (read->page < 0 ||
+			read->n <= 0 ||
+			read->page + read->n > read->frame_count) {
+			vips_error("webp", "%s", _("bad page number"));
+			return -1;
+		}
 		read->width = read->frame_width;
 		read->height = read->frame_height;
-		read->frame_count = 1;
 	}
 
 	/* height can be huge if this is an animated webp image.

@@ -1444,6 +1444,12 @@ class TestForeign:
                               self.colour, 60)
         self.save_load("%s.webp", self.colour)
 
+        # a single-frame webp only has page 0
+        with pytest.raises(pyvips.error.Error):
+            pyvips.Image.new_from_file(WEBP_FILE, page=1)
+        with pytest.raises(pyvips.error.Error):
+            pyvips.Image.new_from_file(WEBP_FILE, n=2)
+
         # test lossless mode
         im = pyvips.Image.new_from_file(WEBP_FILE)
         buf = im.webpsave_buffer(lossless=True)
