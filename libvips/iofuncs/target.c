@@ -833,8 +833,7 @@ vips_target_write_amp(VipsTarget *target, const char *str)
 			 * control characters, so we can use them -- thanks
 			 * electroly.
 			 */
-			if (vips_target_writef(target,
-					"&#x%04x;", 0x2400 + *p))
+			if (vips_target_writef(target, "&#x%04x;", 0x2400 + *p))
 				return -1;
 		}
 		else if (*p == '<') {
