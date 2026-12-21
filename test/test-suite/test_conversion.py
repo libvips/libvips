@@ -444,6 +444,14 @@ class TestConversion:
         assert_almost_equal_objects(comp(0, 0), [51.8, 52.8, 53.8, 255],
                                     threshold=0.1)
 
+    def test_composite_rejects_complex(self):
+        overlay = pyvips.Image.black(1, 1).cast(pyvips.BandFormat.COMPLEX)
+        with pytest.raises(pyvips.Error, match="image must be non-complex"):
+            self.mono.composite(overlay, "over")
+        overlay = pyvips.Image.black(1, 1).cast(pyvips.BandFormat.DPCOMPLEX)
+        with pytest.raises(pyvips.Error, match="image must be non-complex"):
+            self.mono.composite(overlay, "over")
+
     def _blend_separable(self, mode, cs, cb):
         if mode == "multiply":
             return cs * cb
