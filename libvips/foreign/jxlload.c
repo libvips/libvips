@@ -246,8 +246,7 @@ vips_foreign_load_jxl_set_box_buffer(VipsForeignLoadJxl *jxl)
 		return -1;
 	}
 
-	size_t new_size = VIPS_MAX(box_size * 2, INPUT_BUFFER_SIZE);
-	new_size = VIPS_MIN(new_size, MAX_JXL_BOX_SIZE);
+	size_t new_size = VIPS_CLIP(INPUT_BUFFER_SIZE, box_size * 2, MAX_JXL_BOX_SIZE);
 
 	uint8_t *new_data = g_try_realloc(*jxl->box_data, new_size);
 	if (!new_data) {
