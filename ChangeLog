@@ -17,6 +17,7 @@ tbd 8.19.1
 - sink: ensure stop signal is propagated [chagman]
 - sink_screen: stop workers when dirty queue is empty [kleisauke]
 - min/max: improve early exit handling [jcupitt]
+- composite: reject complex images [lovell]
 - composite: improve rounding [pszemus]
 
 30/11/26 8.19.0

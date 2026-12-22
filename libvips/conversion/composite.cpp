@@ -1541,6 +1541,10 @@ vips_composite_base_build(VipsObject *object)
 
 	in = (VipsImage **) composite->in->area.data;
 
+	for (int i = 0; i < n; i++)
+		if (vips_check_noncomplex(klass->nickname, in[i]))
+			return -1;
+
 	/* Make a set of rects for the positions of the input images. Image 0
 	 * (the background) is always at (0, 0).
 	 */
