@@ -782,20 +782,20 @@ vips__write_extension_block(VipsImage *im, void *buf, size_t size)
 	return 0;
 }
 
-/* Append a string to a buffer, but escape " as \".
+/* Append a string to a buffer, but escape " as &quot;
  */
 static void
 target_write_quotes(VipsTarget *target, const char *str)
 {
-	const char *p;
 	size_t len;
-
-	for (p = str; *p; p += len) {
+	for (const char *p = str; *p; p += len) {
 		len = strcspn(p, "\"");
-
 		vips_target_write(target, (unsigned char *) p, len);
-		if (p[len] == '"')
-			vips_target_writes(target, "\\");
+
+		if (p[len] == '"') {
+			vips_target_writes(target, "&quot;");
+			p += 1;
+		}
 	}
 }
 
@@ -803,8 +803,6 @@ static void *
 build_xml_meta(VipsMeta *meta, VipsTarget *target, void *b)
 {
 	GType type = G_VALUE_TYPE(&meta->value);
-
-	char *str;
 
 	/* If we can transform to VIPS_TYPE_SAVE_STRING and back, we can save
 	 * and restore.
@@ -823,12 +821,11 @@ build_xml_meta(VipsMeta *meta, VipsTarget *target, void *b)
 		/* We need to validate the str to make sure we'll be able to
 		 * read it back.
 		 */
-		str = g_utf8_make_valid(vips_value_get_save_string(&save_value), -1);
-
+		char *str =
+			g_utf8_make_valid(vips_value_get_save_string(&save_value), -1);
 		if (str) {
 			vips_target_writef(target,
-				"    <field type=\"%s\" name=\"",
-				g_type_name(type));
+			"    <field type=\"%s\" name=\"", g_type_name(type));
 			target_write_quotes(target, meta->name);
 			vips_target_writes(target, "\">");
 			vips_target_write_amp(target, str);
