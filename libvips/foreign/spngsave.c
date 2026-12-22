@@ -251,7 +251,8 @@ vips_foreign_save_spng_metadata(VipsForeignSaveSpng *spng, VipsImage *in)
 		 * unfortunately. See pngload.
 		 */
 		str = g_malloc(length + 1);
-		g_strlcpy(str, data, length + 1);
+		memcpy(str, data, length);
+		str[length] = `\0`;
 		vips_foreign_save_spng_text(spng, "XML:com.adobe.xmp", str);
 		g_free(str);
 	}
