@@ -19,6 +19,7 @@ tbd 8.19.1
 - min/max: improve early exit handling [jcupitt]
 - composite: reject complex images [lovell]
 - composite: improve rounding [pszemus]
+- jpegsave, uhdrsave: use SAVEABLE_scRGB [jcupitt]
 
 30/11/26 8.19.0
 
