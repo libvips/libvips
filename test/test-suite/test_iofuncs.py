@@ -67,6 +67,17 @@ class TestIofuncs:
 
         assert s == t
 
+    def test_metadata_field_name_escape(self):
+        image = pyvips.Image.black(10, 10).copy()
+        image.set_type(pyvips.GValue.gstr_type, "name-\"", "hello \"world\"")
+        filename = temp_filename(self.tempdir, '.v')
+        image.vipssave(filename)
+
+        image2 = pyvips.Image.new_from_file(filename)
+
+        assert len(image2.get("name-\"")) == 13
+        assert image2.get("name-\"") == image.get("name-\"")
+
     @pytest.mark.skipif(pyvips.cache_get_max() == 0,
                         reason="requires a functional operation cache")
     def test_revalidate(self):
