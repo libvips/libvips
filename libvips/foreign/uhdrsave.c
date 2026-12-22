@@ -161,7 +161,7 @@ vips_foreign_save_uhdr_generate(VipsRegion *region,
 	VipsRect *r = &region->valid;
 	uhdr_raw_image_t *raw = (uhdr_raw_image_t *) a;
 	half *base = (half *) raw->planes[0];
-	int stride = 4 * raw->stride[0];
+	gint64 stride = 4 * raw->stride[0];
 
 	for (int y = 0; y < r->height; y++) {
 		unsigned int *p =

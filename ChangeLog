@@ -20,6 +20,7 @@ tbd 8.19.1
 - composite: reject complex images [lovell]
 - composite: improve rounding [pszemus]
 - jpegsave, uhdrsave: use SAVEABLE_scRGB [jcupitt]
+- uhdrsave: better stride computation [Daniele Pestilli]
 
 30/11/26 8.19.0
 
