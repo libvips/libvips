@@ -1912,7 +1912,7 @@ write_vips(Write *write,
 
 		str = g_malloc(length + 1);
 		memcpy(str, data, length);
-		str[length] = `\0`;
+		str[length] = '\0';
 		vips__png_set_text(write->pPng, write->pInfo, "XML:com.adobe.xmp", str);
 		g_free(str);
 	}
