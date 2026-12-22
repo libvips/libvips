@@ -853,12 +853,13 @@ vips_composite_base_blend(VipsCompositeBase *composite,
  * most common case, and vectorises easily.
  *
  * B is the float pixel we are accumulating, A is the new pixel coming
- * in from memory.
+ * in from memory. B is passed and returned by value so that it can stay in a
+ * register.
  */
 template <typename T>
-static void
+static v4f
 vips_composite_base_blend3(VipsCompositeSequence *seq,
-	VipsBlendMode mode, v4f &B, T *restrict p)
+	VipsBlendMode mode, v4f B, T *restrict p)
 {
 	VipsCompositeBase *composite = seq->composite;
 
@@ -1137,15 +1138,17 @@ vips_composite_base_blend3(VipsCompositeSequence *seq,
 	}
 
 	B[3] = aR;
+
+	return B;
 }
 #endif /*HAVE_VECTOR_ARITH*/
 
-/* min_T and max_T are the numeric range for this type. 0, 0 means no limit,
- * for example float.
+/* Combine a line of pixels. min_T and max_T are the numeric range for this
+ * type. 0, 0 means no limit, for example float.
  */
 template <typename T, gint64 min_T, gint64 max_T>
 static void
-vips_combine_pixels(VipsCompositeSequence *seq, VipsPel *q)
+vips_combine_line(VipsCompositeSequence *seq, VipsPel *q, int width)
 {
 	VipsCompositeBase *composite = seq->composite;
 	VipsBlendMode *mode = (VipsBlendMode *) composite->mode->area.data;
@@ -1155,65 +1158,71 @@ vips_combine_pixels(VipsCompositeSequence *seq, VipsPel *q)
 	T *restrict tq = (T *restrict) q;
 	T **restrict tp = (T * *restrict) seq->p;
 
-	double B[MAX_BANDS + 1] = { 0.0 };
-	double aB;
+	for (int x = 0; x < width; x++) {
+		double B[MAX_BANDS + 1] = { 0.0 };
+		double aB;
 
-	/* Load and scale the base pixel to 0 - 1.
-	 */
-	for (int b = 0; b <= bands; b++)
-		B[b] = tp[0][b] / composite->max_band[b];
+		/* Load and scale the base pixel to 0 - 1.
+		 */
+		for (int b = 0; b <= bands; b++)
+			B[b] = tp[0][b] / composite->max_band[b];
 
-	aB = B[bands];
-	if (!composite->premultiplied)
-		for (int b = 0; b < bands; b++)
-			B[b] *= aB;
-
-	for (int i = 1; i < n; i++) {
-		int j = seq->enabled[i];
-		VipsBlendMode m = n_mode == 1 ? mode[0] : mode[j - 1];
-
-		vips_composite_base_blend<T>(composite, m, B, tp[i]);
-	}
-
-	/* Unpremultiply, if necessary.
-	 */
-	if (!composite->premultiplied) {
-		double aR = B[bands];
-
-		if (aR == 0)
+		aB = B[bands];
+		if (!composite->premultiplied)
 			for (int b = 0; b < bands; b++)
-				B[b] = 0;
-		else
-			for (int b = 0; b < bands; b++)
-				B[b] = B[b] / aR;
-	}
+				B[b] *= aB;
 
-	/* Write back as a full range pixel, clipping to range.
-	 */
-	for (int b = 0; b <= bands; b++) {
-		double v;
+		for (int i = 1; i < n; i++) {
+			int j = seq->enabled[i];
+			VipsBlendMode m = n_mode == 1 ? mode[0] : mode[j - 1];
 
-		v = B[b] * composite->max_band[b];
-		if (min_T != 0 ||
-			max_T != 0) {
-			v = VIPS_CLIP(min_T, v, max_T);
+			vips_composite_base_blend<T>(composite, m, B, tp[i]);
 		}
 
-		if (std::is_integral<T>::value)
-			v = rint(v);
+		/* Unpremultiply, if necessary.
+		 */
+		if (!composite->premultiplied) {
+			double aR = B[bands];
 
-		tq[b] = v;
+			if (aR == 0)
+				for (int b = 0; b < bands; b++)
+					B[b] = 0;
+			else
+				for (int b = 0; b < bands; b++)
+					B[b] = B[b] / aR;
+		}
+
+		/* Write back as a full range pixel, clipping to range.
+		 */
+		for (int b = 0; b <= bands; b++) {
+			double v;
+
+			v = B[b] * composite->max_band[b];
+			if (min_T != 0 ||
+				max_T != 0) {
+				v = VIPS_CLIP(min_T, v, max_T);
+			}
+
+			if (std::is_integral<T>::value)
+				v = rint(v);
+
+			tq[b] = v;
+		}
+
+		for (int i = 0; i < n; i++)
+			tp[i] += bands + 1;
+		tq += bands + 1;
 	}
 }
 
 #ifdef HAVE_VECTOR_ARITH
-/* Three band (four with alpha) vector case. Non-double output. min_T and
- * max_T are the numeric range for this type. 0, 0 means no limit,
- * for example float.
+/* Combine a line of pixels, three band (four with alpha) vector case.
+ * Non-double output. min_T and max_T are the numeric range for this type. 0, 0
+ * means no limit, for example float.
  */
 template <typename T, gint64 min_T, gint64 max_T>
 static void
-vips_combine_pixels3(VipsCompositeSequence *seq, VipsPel *q)
+vips_combine_line3(VipsCompositeSequence *seq, VipsPel *q, int width)
 {
 	VipsCompositeBase *composite = seq->composite;
 	VipsBlendMode *mode = (VipsBlendMode *) composite->mode->area.data;
@@ -1222,64 +1231,70 @@ vips_combine_pixels3(VipsCompositeSequence *seq, VipsPel *q)
 	T *restrict tq = (T *restrict) q;
 	T **restrict tp = (T * *restrict) seq->p;
 
-	v4f B;
-	float aB;
+	for (int x = 0; x < width; x++) {
+		v4f B = {
+			(float) tp[0][0],
+			(float) tp[0][1],
+			(float) tp[0][2],
+			(float) tp[0][3]
+		};
+		float aB;
 
-	B[0] = tp[0][0];
-	B[1] = tp[0][1];
-	B[2] = tp[0][2];
-	B[3] = tp[0][3];
+		/* Scale the base pixel to 0 - 1.
+		 */
+		B /= seq->max_band_vec;
+		aB = B[3];
 
-	/* Scale the base pixel to 0 - 1.
-	 */
-	B /= seq->max_band_vec;
-	aB = B[3];
-
-	if (!composite->premultiplied) {
-		B *= aB;
-		B[3] = aB;
-	}
-
-	for (int i = 1; i < n; i++) {
-		int j = seq->enabled[i];
-		VipsBlendMode m = n_mode == 1 ? mode[0] : mode[j - 1];
-
-		vips_composite_base_blend3<T>(seq, m, B, tp[i]);
-	}
-
-	/* Unpremultiply, if necessary.
-	 */
-	if (!composite->premultiplied) {
-		float aR = B[3];
-
-		if (aR == 0)
-			for (int b = 0; b < 3; b++)
-				B[b] = 0;
-		else {
-			B /= aR;
-			B[3] = aR;
+		if (!composite->premultiplied) {
+			B *= aB;
+			B[3] = aB;
 		}
+
+		for (int i = 1; i < n; i++) {
+			int j = seq->enabled[i];
+			VipsBlendMode m = n_mode == 1 ? mode[0] : mode[j - 1];
+
+			B = vips_composite_base_blend3<T>(seq, m, B, tp[i]);
+		}
+
+		/* Unpremultiply, if necessary.
+		 */
+		if (!composite->premultiplied) {
+			float aR = B[3];
+
+			if (aR == 0)
+				for (int b = 0; b < 3; b++)
+					B[b] = 0;
+			else {
+				B /= aR;
+				B[3] = aR;
+			}
+		}
+
+		/* Write back as a full range pixel, clipping to range.
+		 */
+		B *= seq->max_band_vec;
+		if (min_T != 0 ||
+			max_T != 0) {
+			float low = min_T;
+			float high = max_T;
+
+			B = VIPS_CLIP(low, B, high);
+		}
+
+		if (std::is_integral<T>::value)
+			for (int b = 0; b < 4; b++)
+				B[b] = rintf(B[b]);
+
+		tq[0] = B[0];
+		tq[1] = B[1];
+		tq[2] = B[2];
+		tq[3] = B[3];
+
+		for (int i = 0; i < n; i++)
+			tp[i] += 4;
+		tq += 4;
 	}
-
-	/* Write back as a full range pixel, clipping to range.
-	 */
-	B *= seq->max_band_vec;
-	if (min_T != 0 ||
-		max_T != 0) {
-		float low = min_T;
-		float high = max_T;
-
-		B = VIPS_CLIP(low, B, high);
-	}
-
-	if (std::is_integral<T>::value)
-		for (int b = 0; b < 4; b++)
-			B[b] = rintf(B[b]);
-
-	tq[0] = B[0];
-	tq[1] = B[1];
-	tq[2] = B[2];
-	tq[3] = B[3];
 }
 #endif /*HAVE_VECTOR_ARITH*/
 
@@ -1290,7 +1305,6 @@ vips_composite_base_gen(VipsRegion *output_region,
 	VipsCompositeSequence *seq = (VipsCompositeSequence *) vseq;
 	VipsCompositeBase *composite = (VipsCompositeBase *) b;
 	VipsRect *r = &output_region->valid;
-	int ps = VIPS_IMAGE_SIZEOF_PEL(output_region->im);
 
 	VIPS_DEBUG_MSG("vips_composite_base_gen: at %d x %d, size %d x %d\n",
 		r->left, r->top, r->width, r->height);
@@ -1379,74 +1393,68 @@ vips_composite_base_gen(VipsRegion *output_region,
 		}
 		q = VIPS_REGION_ADDR(output_region, r->left, r->top + y);
 
-		for (int x = 0; x < r->width; x++) {
-			switch (seq->input_regions[0]->im->BandFmt) {
-			case VIPS_FORMAT_UCHAR:
+		switch (seq->input_regions[0]->im->BandFmt) {
+		case VIPS_FORMAT_UCHAR:
 #ifdef HAVE_VECTOR_ARITH
-				if (composite->bands == 3)
-					vips_combine_pixels3<unsigned char,
-						0, UCHAR_MAX>(seq, q);
-				else
+			if (composite->bands == 3)
+				vips_combine_line3<unsigned char,
+					0, UCHAR_MAX>(seq, q, r->width);
+			else
 #endif
-					vips_combine_pixels<unsigned char,
-						0, UCHAR_MAX>(seq, q);
-				break;
+				vips_combine_line<unsigned char,
+					0, UCHAR_MAX>(seq, q, r->width);
+			break;
 
-			case VIPS_FORMAT_CHAR:
-				vips_combine_pixels<signed char,
-					SCHAR_MIN, SCHAR_MAX>(seq, q);
-				break;
+		case VIPS_FORMAT_CHAR:
+			vips_combine_line<signed char,
+				SCHAR_MIN, SCHAR_MAX>(seq, q, r->width);
+			break;
 
-			case VIPS_FORMAT_USHORT:
+		case VIPS_FORMAT_USHORT:
 #ifdef HAVE_VECTOR_ARITH
-				if (composite->bands == 3)
-					vips_combine_pixels3<unsigned short,
-						0, USHRT_MAX>(seq, q);
-				else
+			if (composite->bands == 3)
+				vips_combine_line3<unsigned short,
+					0, USHRT_MAX>(seq, q, r->width);
+			else
 #endif
-					vips_combine_pixels<unsigned short,
-						0, USHRT_MAX>(seq, q);
-				break;
+				vips_combine_line<unsigned short,
+					0, USHRT_MAX>(seq, q, r->width);
+			break;
 
-			case VIPS_FORMAT_SHORT:
-				vips_combine_pixels<signed short,
-					SHRT_MIN, SHRT_MAX>(seq, q);
-				break;
+		case VIPS_FORMAT_SHORT:
+			vips_combine_line<signed short,
+				SHRT_MIN, SHRT_MAX>(seq, q, r->width);
+			break;
 
-			case VIPS_FORMAT_UINT:
-				vips_combine_pixels<unsigned int,
-					0, UINT_MAX>(seq, q);
-				break;
+		case VIPS_FORMAT_UINT:
+			vips_combine_line<unsigned int,
+				0, UINT_MAX>(seq, q, r->width);
+			break;
 
-			case VIPS_FORMAT_INT:
-				vips_combine_pixels<signed int,
-					INT_MIN, INT_MAX>(seq, q);
-				break;
+		case VIPS_FORMAT_INT:
+			vips_combine_line<signed int,
+				INT_MIN, INT_MAX>(seq, q, r->width);
+			break;
 
-			case VIPS_FORMAT_FLOAT:
+		case VIPS_FORMAT_FLOAT:
 #ifdef HAVE_VECTOR_ARITH
-				if (composite->bands == 3)
-					vips_combine_pixels3<float,
-						0, 0>(seq, q);
-				else
+			if (composite->bands == 3)
+				vips_combine_line3<float,
+					0, 0>(seq, q, r->width);
+			else
 #endif
-					vips_combine_pixels<float,
-						0, 0>(seq, q);
-				break;
+				vips_combine_line<float,
+					0, 0>(seq, q, r->width);
+			break;
 
-			case VIPS_FORMAT_DOUBLE:
-				vips_combine_pixels<double,
-					0, 0>(seq, q);
-				break;
+		case VIPS_FORMAT_DOUBLE:
+			vips_combine_line<double,
+				0, 0>(seq, q, r->width);
+			break;
 
-			default:
-				g_assert_not_reached();
-				return -1;
-			}
-
-			for (int i = 0; i < seq->n; i++)
-				seq->p[i] += ps;
-			q += ps;
+		default:
+			g_assert_not_reached();
+			return -1;
 		}
 	}
 
