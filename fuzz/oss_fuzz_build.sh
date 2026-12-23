@@ -295,9 +295,12 @@ for fuzzer in $OUT/*_fuzzer; do
   fuzzer_seeds="fuzzers/$target"
 
   if [ -d "$fuzzer_seeds" ]; then
-    # Extend shared corpus with fuzzer-specific seeds
-    cp $shared_corpus $corpus
+    # Use shared corpus as a starting point for fuzzers that support it
+    if [ "$target" != "analyzeload_fuzzer" ]; then
+      cp $shared_corpus $corpus
+    fi
 
+    # Add fuzzer-specific seeds to corpus
     zip -rq $corpus $fuzzer_seeds
   else
     # Reuse shared corpus
