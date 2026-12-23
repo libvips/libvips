@@ -19,8 +19,12 @@ tbd 8.19.1
 - min/max: improve early exit handling [jcupitt]
 - composite: reject complex images [lovell]
 - composite: improve rounding [pszemus]
+- jpegsave, uhdrsave: use SAVEABLE_scRGB [jcupitt]
+- uhdrsave: better stride computation [Daniele Pestilli]
 - metadata: fix "-escape in attribute names [Daniele Pestilli]
 - jxlload: limit box metadata [cla7aye15I4nd]
+- g_strlcpy: fix use with non-null terminated data [Daniele Pestilli]
+- source: don't set an error for bad seeks [LeLunZ]
 
 30/11/26 8.19.0
 

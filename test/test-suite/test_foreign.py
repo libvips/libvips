@@ -513,6 +513,7 @@ class TestForeign:
         rgb = gainmap.bandjoin([gainmap, gainmap]).copy(interpretation="srgb")
         rgb.set_type(pyvips.GValue.blob_type, "icc-profile-data",
                      pyvips.Image.profile_load("p3"))
+        im = im.copy()
         im.set_type(pyvips.GValue.image_type, "gainmap", rgb)
         im.set_type(pyvips.GValue.gint_type, "gainmap-use-base-cg", 0)
         im2 = pyvips.Image.uhdrload_buffer(im.uhdrsave_buffer(keep="gainmap"))
@@ -530,6 +531,10 @@ class TestForeign:
         im.set_type(pyvips.GValue.image_type, "gainmap", gainmap)
         data = im.jpegsave_buffer()
         assert pyvips.Image.new_from_buffer(data, "").get_typeof("gainmap-data")
+
+        manyband = im.bandjoin([im])
+        im2 = pyvips.Image.uhdrload_buffer(im.uhdrsave_buffer())
+        assert im2.bands == 3
 
     @skip_if_no("uhdrsave")
     def test_uhdrsave_roundtrip_hdr(self):
