@@ -1037,7 +1037,7 @@ vips_source_is_mappable(VipsSource *source)
 {
 	if (vips_source_unminimise(source) ||
 		vips_source_test_features(source))
-		return -1;
+		return FALSE;
 
 	/* Already a memory object, or there's a filename we can map, or
 	 * there's a seekable descriptor.
@@ -1066,7 +1066,7 @@ vips_source_is_file(VipsSource *source)
 {
 	if (vips_source_unminimise(source) ||
 		vips_source_test_features(source))
-		return -1;
+		return FALSE;
 
 	/* There's a filename, and it supports seek.
 	 */
