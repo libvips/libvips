@@ -161,7 +161,7 @@ vips_foreign_save_uhdr_generate(VipsRegion *region,
 	VipsRect *r = &region->valid;
 	uhdr_raw_image_t *raw = (uhdr_raw_image_t *) a;
 	half *base = (half *) raw->planes[0];
-	int stride = 4 * raw->stride[0];
+	gint64 stride = 4 * raw->stride[0];
 
 	for (int y = 0; y < r->height; y++) {
 		unsigned int *p =
@@ -479,7 +479,8 @@ vips_foreign_save_uhdr_build(VipsObject *object)
 	if (VIPS_OBJECT_CLASS(vips_foreign_save_uhdr_parent_class)->build(object))
 		return -1;
 
-	if (save->ready->Xsize > 65500 || save->ready->Ysize > 65500) {
+	if (save->ready->Xsize > 65500 ||
+		save->ready->Ysize > 65500) {
 		vips_error("uhdrsave", "%s", _("image too large"));
 		return -1;
 	}
@@ -612,7 +613,11 @@ vips_foreign_save_uhdr_class_init(VipsForeignSaveUhdrClass *class)
 	object_class->description = _("save image in UltraHDR format");
 	object_class->build = vips_foreign_save_uhdr_build;
 
-	save_class->saveable = VIPS_FOREIGN_SAVEABLE_ANY;
+	save_class->saveable =
+		VIPS_FOREIGN_SAVEABLE_MONO |
+		VIPS_FOREIGN_SAVEABLE_RGB |
+		VIPS_FOREIGN_SAVEABLE_CMYK |
+		VIPS_FOREIGN_SAVEABLE_scRGB;
 
 	VIPS_ARG_INT(class, "Q", 10,
 		_("Q"),
