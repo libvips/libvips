@@ -21,6 +21,7 @@ tbd 8.19.1
 - composite: improve rounding [pszemus]
 - metadata: fix "-escape in attribute names [Daniele Pestilli]
 - g_strlcpy: fix use with non-null terminated data [Daniele Pestilli]
+- source: don't set an error for bad seeks [LeLunZ]
 
 30/11/26 8.19.0
 
