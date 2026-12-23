@@ -1250,13 +1250,12 @@ vips_source_seek(VipsSource *source, gint64 offset, int whence)
 		vips_source_pipe_read_to_position(source, new_pos))
 		return -1;
 
-	/* Don't allow out of range seeks.
+	/* Some loaders use a binary search to find the file size (!!!) so we
+	 * can't flag an error for this.
 	 */
 	if (new_pos < 0 ||
-		(source->length != -1 && new_pos > source->length)) {
-		vips_error(nick, _("bad seek to %" G_GINT64_FORMAT), new_pos);
+		(source->length != -1 && new_pos > source->length))
 		return -1;
-	}
 
 	source->read_position = new_pos;
 

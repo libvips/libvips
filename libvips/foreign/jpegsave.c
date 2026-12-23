@@ -176,8 +176,7 @@ vips_foreign_save_jpeg_build(VipsObject *object)
 			return -1;
 	}
 	else {
-		/* This is a SAVEABLE_ANY image, we need mono, rgb, cmyk for JPEG
-		 * save.
+		/* We need mono, rgb, cmyk for libjpeg save.
 		 */
 		VipsImage *x;
 		if (vips__foreign_convert_saveable(save->ready, &x,
@@ -221,11 +220,15 @@ vips_foreign_save_jpeg_class_init(VipsForeignSaveJpegClass *class)
 
 	foreign_class->suffs = vips__jpeg_suffs;
 
-	/* We need to let scRGB through in case this is an scRGB image.
+	/* We support scRGB write to uhdr,
 	 *
 	 * See also vips_foreign_save_tiff_build() when saving JPEG in TIFF.
 	 */
-	save_class->saveable = VIPS_FOREIGN_SAVEABLE_ANY;
+	save_class->saveable =
+		VIPS_FOREIGN_SAVEABLE_MONO |
+		VIPS_FOREIGN_SAVEABLE_RGB |
+		VIPS_FOREIGN_SAVEABLE_CMYK |
+		VIPS_FOREIGN_SAVEABLE_scRGB;
 
 	VIPS_ARG_INT(class, "Q", 10,
 		_("Q"),

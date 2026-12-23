@@ -72,6 +72,7 @@
  */
 
 #define INPUT_BUFFER_SIZE (4096)
+#define MAX_JXL_BOX_SIZE (64 * 1024 * 1024)
 
 typedef struct _VipsForeignLoadJxl {
 	VipsForeignLoad parent_object;
@@ -238,13 +239,16 @@ vips_foreign_load_jxl_set_box_buffer(VipsForeignLoadJxl *jxl)
 
 	VipsObjectClass *class = VIPS_OBJECT_GET_CLASS(jxl);
 
-	uint8_t *new_data;
-	size_t new_size;
 	size_t box_size = *jxl->box_size;
 
-	new_size = box_size + INPUT_BUFFER_SIZE;
-	new_data = g_try_realloc(*jxl->box_data, new_size);
+	if (box_size >= MAX_JXL_BOX_SIZE) {
+		vips_error(class->nickname, "%s", _("metadata box too large"));
+		return -1;
+	}
 
+	size_t new_size = VIPS_CLIP(INPUT_BUFFER_SIZE, box_size * 2, MAX_JXL_BOX_SIZE);
+
+	uint8_t *new_data = g_try_realloc(*jxl->box_data, new_size);
 	if (!new_data) {
 		vips_error(class->nickname, "%s", _("out of memory"));
 		return -1;
@@ -253,10 +257,14 @@ vips_foreign_load_jxl_set_box_buffer(VipsForeignLoadJxl *jxl)
 	*jxl->box_data = new_data;
 
 	if (JxlDecoderSetBoxBuffer(jxl->decoder,
-			new_data + box_size, INPUT_BUFFER_SIZE) != JXL_DEC_SUCCESS) {
+			new_data + box_size, new_size - box_size) != JXL_DEC_SUCCESS) {
 		vips_foreign_load_jxl_error(jxl, "JxlDecoderSetBoxBuffer");
 		return -1;
 	}
+
+	/* Count the whole buffer until release tells us how much was unused.
+	 */
+	*jxl->box_size = new_size;
 
 	return 0;
 }
@@ -267,8 +275,7 @@ vips_foreign_load_jxl_release_box_buffer(VipsForeignLoadJxl *jxl)
 	if (!jxl->box_data || !jxl->box_size)
 		return 0;
 
-	size_t remaining = JxlDecoderReleaseBoxBuffer(jxl->decoder);
-	*jxl->box_size += INPUT_BUFFER_SIZE - remaining;
+	*jxl->box_size -= JxlDecoderReleaseBoxBuffer(jxl->decoder);
 
 	return 0;
 }
