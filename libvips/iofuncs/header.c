@@ -1722,7 +1722,12 @@ meta_get_value(const VipsImage *image,
 	if (vips_image_get(image, name, &value))
 		return -1;
 	g_value_init(value_copy, type);
-	if (!g_value_transform(&value, value_copy)) {
+
+	/* Don't transform to boxed types. Our callers return a pointer into the
+	 * value, so it must share its area with image->meta.
+	 */
+	if ((G_TYPE_IS_BOXED(type) && G_VALUE_TYPE(&value) != type) ||
+		!g_value_transform(&value, value_copy)) {
 		vips_error("VipsImage", _("field \"%s\" is of type %s, not %s"),
 			name, g_type_name(G_VALUE_TYPE(&value)), g_type_name(type));
 		g_value_unset(&value);
