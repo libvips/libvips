@@ -26,6 +26,7 @@ tbd 8.19.1
 - g_strlcpy: fix use with non-null terminated data [Daniele Pestilli]
 - source: don't set an error for bad seeks [LeLunZ]
 - webpload: defer frame canvas allocation [cla7aye15I4nd]
+- svgload: fix bounds check in is_a [cla7aye15I4nd]
 
 30/11/26 8.19.0
 
