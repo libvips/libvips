@@ -410,6 +410,7 @@ read_header(Read *read, VipsImage *out)
 
 	read->canvas_width = WebPDemuxGetI(read->demux, WEBP_FF_CANVAS_WIDTH);
 	read->canvas_height = WebPDemuxGetI(read->demux, WEBP_FF_CANVAS_HEIGHT);
+	read->frame_count = 1;
 
 	if (flags & ANIMATION_FLAG) {
 		int loop_count;
@@ -474,20 +475,20 @@ read_header(Read *read, VipsImage *out)
 
 		WebPDemuxReleaseIterator(&iter);
 
-		if (read->n == -1)
-			read->n = read->frame_count - read->page;
-
-		if (read->page < 0 ||
-			read->n <= 0 ||
-			read->page + read->n > read->frame_count) {
-			vips_error("webp", "%s", _("bad page number"));
-			return -1;
-		}
-
 		/* Note that n-pages is the number of pages in the original,
 		 * not the number of pages in the image we are writing.
 		 */
 		vips_image_set_int(out, VIPS_META_N_PAGES, read->frame_count);
+	}
+
+	if (read->n == -1)
+		read->n = read->frame_count - read->page;
+
+	if (read->page < 0 ||
+		read->n <= 0 ||
+		read->page + read->n > read->frame_count) {
+		vips_error("webp", "%s", _("bad page number"));
+		return -1;
 	}
 
 	/* We round-to-nearest cf. pdfload etc.
@@ -521,15 +522,6 @@ read_header(Read *read, VipsImage *out)
 		read->height = final_height;
 	}
 	else {
-		read->frame_count = 1;
-		if (read->n == -1)
-			read->n = read->frame_count - read->page;
-		if (read->page < 0 ||
-			read->n <= 0 ||
-			read->page + read->n > read->frame_count) {
-			vips_error("webp", "%s", _("bad page number"));
-			return -1;
-		}
 		read->width = read->frame_width;
 		read->height = read->frame_height;
 	}
