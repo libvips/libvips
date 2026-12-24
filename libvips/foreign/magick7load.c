@@ -525,6 +525,8 @@ vips_foreign_load_magick7_parse(VipsForeignLoadMagick7 *magick7,
 	case RGBColorspace:
 		if (out->BandFmt == VIPS_FORMAT_USHORT)
 			out->Type = VIPS_INTERPRETATION_RGB16;
+		else if (vips_band_format_isfloat(out->BandFmt))
+			out->Type = VIPS_INTERPRETATION_scRGB;
 		else
 			out->Type = VIPS_INTERPRETATION_sRGB;
 		break;
@@ -638,7 +640,7 @@ vips_foreign_load_magick7_parse(VipsForeignLoadMagick7 *magick7,
 
 #define SCALE_UCHAR(X) ((double) (X) * QuantumScale * UCHAR_MAX + 0.5)
 #define SCALE_USHORT(X) ((double) (X) * QuantumScale * USHRT_MAX + 0.5)
-#define SCALE_NONE(X) (X)
+#define SCALE_FLOAT(X) ((X) * float_scale)
 
 /* We don't bother with GetPixelReadMask(), assume it's everywhere. Don't
  * bother with traits, assume that's always updated.
@@ -670,6 +672,9 @@ vips_foreign_load_magick7_fill_region(VipsRegion *out_region,
 	VipsForeignLoadMagick7 *magick7 = (VipsForeignLoadMagick7 *) a;
 	VipsRect *r = &out_region->valid;
 	VipsImage *im = out_region->im;
+
+	const double float_scale =
+		QuantumScale * vips_interpretation_max_alpha(im->Type);
 
 	for (int y = 0; y < r->height; y++) {
 		int top = r->top + y;
@@ -707,11 +712,11 @@ vips_foreign_load_magick7_fill_region(VipsRegion *out_region,
 			break;
 
 		case VIPS_FORMAT_FLOAT:
-			UNPACK(float, SCALE_NONE);
+			UNPACK(float, SCALE_FLOAT);
 			break;
 
 		case VIPS_FORMAT_DOUBLE:
-			UNPACK(double, SCALE_NONE);
+			UNPACK(double, SCALE_FLOAT);
 			break;
 
 		default:
