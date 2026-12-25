@@ -477,9 +477,19 @@ vips__worker_cond_wait(GCond *cond, GMutex *mutex)
 static void
 vips_threadpool_wait(VipsThreadpool *pool)
 {
+	/* Set stop under allocate_lock. A worker checks stop and then calls
+	 * allocate (which asserts !stop) inside a single allocate_lock
+	 * section, so setting it without the lock can race with a worker
+	 * that has already passed its check, for example when another worker
+	 * has just failed in work and the main loop is shutting the pool
+	 * down.
+	 */
+	g_mutex_lock(&pool->allocate_lock);
+	g_atomic_int_set(&pool->stop, TRUE);
+	g_mutex_unlock(&pool->allocate_lock);
+
 	/* Wait for them all to exit.
 	 */
-	g_atomic_int_set(&pool->stop, TRUE);
 	vips_semaphore_downn(&pool->n_workers, 0);
 }
 
