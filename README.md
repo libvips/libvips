@@ -50,17 +50,15 @@ Full bindings are available for:
 
 libvips is used as an image processing engine by:
 
-| |
-|---|
-| [Mastodon](https://github.com/mastodon/mastodon) |
-| [sharp (on Node.js)](https://www.npmjs.org/package/sharp) |
-| [imgproxy](https://github.com/imgproxy/imgproxy) |
-| [wsrv.nl](https://github.com/weserv/images) |
-| [bimg](https://github.com/h2non/bimg) |
-| [Ruby on Rails](https://edgeguides.rubyonrails.org/active_storage_overview.html) |
-| [CarrierWave](https://github.com/carrierwaveuploader/carrierwave#using-vips) |
-| [MediaWiki](https://www.mediawiki.org/wiki/Extension:Thumbro) |
-| [Hokusai (on Swift)](https://github.com/ivantokar/hokusai) |
+- [Mastodon](https://github.com/mastodon/mastodon)
+- [sharp (on Node.js)](https://www.npmjs.org/package/sharp)
+- [imgproxy](https://github.com/imgproxy/imgproxy)
+- [wsrv.nl](https://github.com/weserv/images)
+- [bimg](https://github.com/h2non/bimg)
+- [Ruby on Rails](https://edgeguides.rubyonrails.org/active_storage_overview.html)
+- [CarrierWave](https://github.com/carrierwaveuploader/carrierwave#using-vips)
+- [MediaWiki](https://www.mediawiki.org/wiki/Extension:Thumbro)
+- [Hokusai (on Swift)](https://github.com/ivantokar/hokusai)
 
 and others. The official libvips GUI is
 [nip4](https://github.com/libvips/nip4), a strange combination of a
