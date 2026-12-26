@@ -284,8 +284,6 @@ vips_worker_allocate(VipsWorker *worker)
 {
 	VipsThreadpool *pool = worker->pool;
 
-	g_assert(!pool->stop);
-
 	if (!worker->state &&
 		!(worker->state = pool->start(pool->im, pool->a)))
 		return -1;
