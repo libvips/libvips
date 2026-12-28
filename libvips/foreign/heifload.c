@@ -1011,6 +1011,7 @@ static int
 vips_foreign_load_heif_generate(VipsRegion *out_region,
 	void *seq, void *a, void *b, gboolean *stop)
 {
+	VipsForeignLoad *load = (VipsForeignLoad *) a;
 	VipsForeignLoadHeif *heif = (VipsForeignLoadHeif *) a;
 	VipsObjectClass *class = VIPS_OBJECT_GET_CLASS(heif);
 	VipsRect *r = &out_region->valid;
@@ -1035,6 +1036,9 @@ vips_foreign_load_heif_generate(VipsRegion *out_region,
 		struct heif_decoding_options *options;
 
 		options = heif_decoding_options_alloc();
+#if LIBHEIF_HAVE_VERSION(1, 13, 0)
+		options->strict_decoding = load->fail_on > VIPS_FAIL_ON_NONE;
+#endif
 		error = heif_decode_image(heif->handle, &heif->img,
 			heif_colorspace_RGB,
 			chroma,
