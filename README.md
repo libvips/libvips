@@ -50,7 +50,7 @@ Full bindings are available for:
 
 libvips is used as an image processing engine by:
 
-| |
+| Project |
 |---|
 | [Mastodon](https://github.com/mastodon/mastodon) |
 | [sharp (on Node.js)](https://www.npmjs.org/package/sharp) |
