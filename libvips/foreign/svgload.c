@@ -935,7 +935,7 @@ static gboolean
 vips_foreign_load_svg_file_is_a(const char *filename)
 {
 	unsigned char buf[SVG_HEADER_SIZE];
-	guint64 bytes = vips__get_bytes(filename, buf, SVG_HEADER_SIZE);
+	gint64 bytes = vips__get_bytes(filename, buf, SVG_HEADER_SIZE);
 
 	return bytes > 0 &&
 		vips_foreign_load_svg_is_a(buf, bytes);
