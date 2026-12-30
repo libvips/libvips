@@ -1,5 +1,6 @@
 # vim: set fileencoding=utf-8 :
 import pytest
+import struct
 
 import pyvips
 import tempfile
@@ -104,6 +105,18 @@ class TestIofuncs:
         # new image
         load2 = pyvips.Image.new_from_file(filename)
         assert load2.width == im2.width
+
+    def test_vips_header_overflow(self):
+        # a .v header whose pixel data size does not fit in a gint64
+        filename = temp_filename(self.tempdir, ".v")
+        header = bytearray(64)
+        struct.pack_into(">I", header, 0, 0xb6a6f208)
+        struct.pack_into("<iiii", header, 4, 4547599, 6769801, 299593, 0)
+        with open(filename, "wb") as f:
+            f.write(header)
+
+        with pytest.raises(pyvips.error.Error):
+            pyvips.Image.new_from_file(filename)
 
 
 if __name__ == '__main__':

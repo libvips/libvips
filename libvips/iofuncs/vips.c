@@ -218,18 +218,26 @@ vips__open_image_write(const char *filename, gboolean temp)
 static gint64
 image_pixel_length(VipsImage *image)
 {
-	gint64 psize;
+	guint64 psize;
 
 	switch (image->Coding) {
 	case VIPS_CODING_LABQ:
 	case VIPS_CODING_RAD:
 	case VIPS_CODING_NONE:
-		psize = VIPS_IMAGE_SIZEOF_IMAGE(image);
+		if (!g_uint64_checked_mul(&psize,
+				VIPS_IMAGE_SIZEOF_PEL(image), image->Xsize) ||
+			!g_uint64_checked_mul(&psize, psize, image->Ysize))
+			psize = G_MAXUINT64;
 		break;
 
 	default:
 		psize = image->Length;
 		break;
+	}
+
+	if (psize > (guint64) (G_MAXINT64 - image->sizeof_header)) {
+		vips_error("VipsImage", "%s", _("image too large"));
+		return -1;
 	}
 
 	return psize + image->sizeof_header;
@@ -1026,7 +1034,8 @@ vips_image_open_input(VipsImage *image)
 	 * able to read all the header fields we can, even if the actual data
 	 * isn't there.
 	 */
-	psize = image_pixel_length(image);
+	if ((psize = image_pixel_length(image)) == -1)
+		return -1;
 	if ((rsize = vips_file_length(image->fd)) == -1)
 		return -1;
 	image->file_length = rsize;
