@@ -308,11 +308,12 @@ vips__readjpeg_open_input(ReadJpeg *jpeg)
 		 */
 		src->pub.resync_to_restart = jpeg_resync_to_restart;
 
-		if (vips_source_is_mappable(jpeg->source)) {
-			size_t src_len;
-			const unsigned char *src_data =
-				vips_source_map(jpeg->source, &src_len);
+		size_t src_len = 0;
+		const unsigned char *src_data = NULL;
+		if (vips_source_is_mappable(jpeg->source))
+			src_data = vips_source_map(jpeg->source, &src_len);
 
+		if (src_data) {
 			src->pub.fill_input_buffer = source_fill_input_buffer_mappable;
 			src->pub.skip_input_data = skip_input_data_mappable;
 			src->pub.bytes_in_buffer = src_len;
