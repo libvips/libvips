@@ -162,12 +162,14 @@ vips_utf8_strcasestr(const char *haystack_start, const char *needle_start,
 {
 	int needle_len = g_utf8_strlen(needle_start, -1);
 	int needle_len_bytes = strlen(needle_start);
+	const char *haystack_end = haystack_start + len_bytes;
 
 	const char *haystack;
 
 	for (haystack = haystack_start;
-		 haystack - haystack_start <= len_bytes - needle_len_bytes;
-		 haystack = g_utf8_find_next_char(haystack, NULL)) {
+		haystack &&
+		haystack_end - haystack >= needle_len_bytes;
+		haystack = g_utf8_find_next_char(haystack, haystack_end)) {
 		const char *needle_char;
 		const char *haystack_char;
 		int i;
@@ -180,7 +182,7 @@ vips_utf8_strcasestr(const char *haystack_start, const char *needle_start,
 			 * need to be careful not to run off the end.
 			 */
 			gunichar a = g_utf8_get_char_validated(haystack_char,
-				haystack_start + len_bytes - haystack);
+				haystack_end - haystack_char);
 			gunichar b = g_utf8_get_char_validated(needle_char, -1);
 
 			/* Invalid utf8?
