@@ -446,8 +446,12 @@ vips_foreign_save_jxl_input_release_buffer(void *opaque, const void *pels)
 	printf("vips_foreign_save_jxl_input_release_buffer: pels = %p\n", pels);
 #endif /*DEBUG*/
 
+	g_mutex_lock(&jxl->tile_lock);
+
 	g_assert(g_hash_table_lookup(jxl->tile_hash, pels));
 	g_hash_table_remove(jxl->tile_hash, pels);
+
+	g_mutex_unlock(&jxl->tile_lock);
 }
 
 static void
