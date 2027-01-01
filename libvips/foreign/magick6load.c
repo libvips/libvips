@@ -520,11 +520,11 @@ vips_foreign_load_magick_parse(VipsForeignLoadMagick *magick,
 			magick_get_bands(p) != out->Bands ||
 			p_depth != depth) {
 #ifdef DEBUG
-			printf("frame %d differs\n", read->n_frames);
+			printf("frame %d differs\n", magick->n_frames);
 			printf("%zdx%zd, %d bands\n",
-				p->columns, p->rows, get_bands(p));
+				p->columns, p->rows, magick_get_bands(p));
 			printf("first frame is %dx%d, %d bands\n",
-				im->Xsize, im->Ysize, im->Bands);
+				out->Xsize, out->Ysize, out->Bands);
 #endif /*DEBUG*/
 
 			break;
