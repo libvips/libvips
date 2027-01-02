@@ -410,10 +410,14 @@ render_allocate(VipsThreadState *state, void *a, gboolean *stop)
 	Render *render = (Render *) a;
 	RenderThreadState *rstate = (RenderThreadState *) state;
 
+	if (g_atomic_int_get(&render_reschedule)) {
+		g_atomic_int_set(stop, TRUE);
+		return 0;
+	}
+
 	g_mutex_lock(&render->lock);
 
-	if (g_atomic_int_get(&render_reschedule) ||
-		!(rstate->tile = render_tile_dirty_get(render))) {
+	if (!(rstate->tile = render_tile_dirty_get(render))) {
 		VIPS_DEBUG_MSG_GREEN("render_allocate: stopping\n");
 		g_atomic_int_set(stop, TRUE);
 	}
