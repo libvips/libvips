@@ -26,6 +26,10 @@ if libjpeg_dep.found()
     fuzz_progs += ['jpegsave_file_fuzzer']
 endif
 
+if get_option('analyze')
+    fuzz_progs += ['analyzeload_fuzzer']
+endif
+
 fuzz_execs = []
 foreach fuzz_prog : fuzz_progs
     fuzz_execs += executable(fuzz_prog,
