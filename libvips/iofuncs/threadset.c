@@ -118,6 +118,12 @@ vips_threadset_reuse_wait(VipsThreadset *set)
 
 	g_async_queue_lock(set->queue);
 
+	/* We may have been picked for a task between the timeout and the lock.
+	 * The semaphore is only upped with the queue locked, so look again.
+	 */
+	if (result == -1)
+		result = vips_semaphore_down_timeout(&set->idle, 0);
+
 	return result != -1;
 }
 
